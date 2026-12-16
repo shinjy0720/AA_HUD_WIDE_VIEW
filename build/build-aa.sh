@@ -42,6 +42,36 @@ if [ "$left" != 0 ]; then
   exit 1
 fi
 
+# ---- 1b. "Android Auto USB 업데이트" (2026-12-16): with AAUSB=<AA-Custom's tools/aa-usb.sh> the menu's USB update row stays and the menu
+# writes that script instead of usb20.sh; Wide View's watcher in nbt-aad (libaahud, an Android Auto connection) runs it. It installs an
+# unzipped mini-aa-payload (Android Auto MINI용 커스텀) from the stick. Without AAUSB the row is dropped as before (build/menu_aa.py).
+if [ -n "${AAUSB:-}" ]; then
+  [ -f "$AAUSB" ] || { echo "AAUSB=$AAUSB not found"; exit 1; }
+  [ -f "$W/src/hudusb20.h" ] || { echo "hudusb20.h not in Wide View's tree"; exit 1; }
+  python3 - "$AAUSB" "$W/src" <<'PY'
+import os, sys
+sh = open(sys.argv[1], encoding='utf-8').read()
+src = sys.argv[2]
+lines = ['"%s"' % l.replace('\\', '\\\\').replace('"', '\\"').replace('\n', '\\n').replace('\t', '\\t') for l in sh.splitlines(True)]
+open(os.path.join(src, 'hudusb20.h'), 'w', encoding='utf-8').write(
+    '// AA-Custom tools/aa-usb.sh as a string (AA HUD Wide View build/build-aa.sh writes it)\n#pragma once\nstatic const char kUsbSh[] =\n'
+    + '\n'.join(lines) + ';\n')
+# the logs: the runner is nbt-aad (Android Auto), not mm-ipod (CarPlay)
+for f in os.listdir(src):
+    if not f.endswith(('.cpp', '.inc', '.h', '.c')) or f == 'hudusb20.h':
+        continue
+    p = os.path.join(src, f)
+    t = open(p, encoding='utf-8', errors='surrogateescape').read()
+    u = (t.replace('not taken by Wide View in mm-ipod (no CarPlay connection?): usb20.sh', 'not taken by AA HUD in nbt-aad (no Android Auto connection?): aa-usb.sh')
+          .replace('connect CarPlay and press it again', 'connect Android Auto and press it again')
+          .replace('usb20.sh started by Wide View in mm-ipod', 'aa-usb.sh started by AA HUD in nbt-aad'))
+    if u != t:
+        open(p, 'w', encoding='utf-8', errors='surrogateescape').write(u)
+PY
+  grep -q 'aa-usb.sh' "$W/src/hudusb20.h" || { echo "hudusb20.h not written"; exit 1; }
+  echo "AA USB update: $AAUSB in the menu ($(wc -c < "$AAUSB") bytes)"
+fi
+
 # ---- 2. the AA copy's own changes (each anchor checked: an upstream change fails the build here, not on the car) --------------------
 python3 "$HERE/build/patch_aa.py" "$W/src"
 
