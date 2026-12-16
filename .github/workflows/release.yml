@@ -43,6 +43,23 @@ jobs:
           repository: shinjy0720/MINI-Custom-App-Installer
           path: installer
 
+      - name: Checkout Carplay_Hud_Custom and AA_HUD_CUSTOM (the MINI custom sources, split out of the installer repo 2026-12-16)
+        uses: actions/checkout@v4
+        with:
+          repository: shinjy0720/Carplay_Hud_Custom
+          path: cphc
+      - uses: actions/checkout@v4
+        with:
+          repository: shinjy0720/AA_HUD_CUSTOM
+          path: aac
+      - name: Overlay them on the installer checkout (the paths the builds were written for)
+        shell: bash
+        run: |
+          set -euo pipefail
+          cp -r cphc/patch cphc/upstream installer/
+          cp cphc/.github/workflows/build-hud-release.yml installer/.github/workflows/build-hud-release.yml
+          cp -r aac/tools/nbt-aahud installer/tools/
+
       - name: Toolchain
         run: |
           sudo apt-get update -q
