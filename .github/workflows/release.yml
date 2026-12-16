@@ -1,0 +1,127 @@
+# AA HUD Wide View release: CarPlay HUD Wide View 0.2 (pinned tag below) built with its own v2/build20.py, then made into the
+# Android Auto copy (build/build-aa.sh) and packed in the nbt-aahud payload format, so the installer app's NBT "Android Auto HUD" tab
+# installs it with the same engine (asset mini-nbt-aahud-payload-V<version>.zip + SHA256SUMS.txt, tag aawide-V<version>).
+# Triggers: a change of VERSION on main, or a manual run.
+name: AA HUD Wide View release
+
+on:
+  push:
+    branches: [main]
+    paths: ['VERSION']
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "version (e.g. 0.1.0-beta.2); empty = VERSION"
+        required: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: aawide-release
+  cancel-in-progress: false
+
+env:
+  WIDEVIEW_REF: v0.2.0-beta.20
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Checkout CarPlay HUD Wide View (pinned)
+        uses: actions/checkout@v4
+        with:
+          repository: shinjy0720/carplay-hud-wide-view
+          ref: ${{ env.WIDEVIEW_REF }}
+          path: wv
+
+      - name: Checkout MINI-Custom-App-Installer (camera DB, home-screen tile, art notice)
+        uses: actions/checkout@v4
+        with:
+          repository: shinjy0720/MINI-Custom-App-Installer
+          path: installer
+
+      - name: Toolchain
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q clang lld llvm zsh zip mksh binutils
+          python3 -m pip install --quiet pillow pyyaml
+
+      - name: Version
+        shell: bash
+        run: |
+          V="${{ github.event.inputs.version }}"
+          [ -n "$V" ] || V="$(tr -d ' \r\n' < VERSION)"
+          [ -n "$V" ] || { echo "no version"; exit 1; }
+          echo "VER=$V" >> "$GITHUB_ENV"
+
+      - name: Build Wide View 0.2 (its own build20.py)
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd wv && tools/fetch_fonts.sh && cd ..
+          LLVM_ANY=1 python3 wv/v2/build20.py out/wv "${WIDEVIEW_REF#v}" installer/tools/adas/data/cameras.bin
+
+      - name: Build the Android Auto copy (libaahud.so + AaHudMenu + clusterhud service)
+        shell: bash
+        run: |
+          set -euo pipefail
+          LLVM_ANY=1 KEEP_WORK=1 build/build-aa.sh out/wv/work20/nbtevo-carplay-advanced out/wv/work20/clusterhud out/aa
+          file out/aa/libaahud.so out/aa/AaHudMenu/libAaHudMenu.so
+
+      - name: Tests (parser, shim, end to end on the clusterhud host service, install script on mksh)
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo mkdir -p /dev/shmem && sudo chmod 1777 /dev/shmem
+          gcc -std=gnu99 -O2 aa/test_aa_nav.c -o /tmp/t1 && /tmp/t1
+          clang -std=gnu99 -w -DAAW_HOST -DRGHOOK_CHS -Iaa -Iout/aa/work/src tests/test_aaw_view.c -o /tmp/t2 -lpthread && /tmp/t2
+          AAWORK=out/aa/work CLUSTERHUD_SRC=out/wv/work20/clusterhud python3 tests/test_e2e_aa.py -v
+          bash -n install/install.sh
+          bash install/test_install_hu.sh
+
+      - name: Assemble payload
+        shell: bash
+        run: |
+          set -euo pipefail
+          P=out/nbtaahud
+          rm -rf "$P" && mkdir -p "$P"
+          cp out/aa/libaahud.so out/aa/libclusterhud-svc.so out/aa/clusterhud.version "$P/"
+          cp -r out/aa/AaHudMenu "$P/AaHudMenu"
+          cp install/install.sh "$P/"
+          cp README.md "$P/README.md"
+          cp installer/tools/adas/data/cameras.bin "$P/cameras.bin"
+          cp installer/tools/art_pf/NOTICE-art.txt "$P/"
+          [ -f out/wv/work20/nbtevo-carplay-advanced/LICENSE ] && cp out/wv/work20/nbtevo-carplay-advanced/LICENSE "$P/LICENSE" || true
+          bash installer/tools/nbt-aahud/pack-aa-tile.sh "$P"   # home-screen Android Auto tile (deathwalker80/nbt-aa-tile) → aatile/
+          printf 'V%s\n' "$VER" > "$P/VERSION.txt"
+          cat > "$P/NOTICE.txt" <<NOTICE
+          AA HUD Wide View $VER (AA HUD 고급설정) for the MINI Custom App Installer. Not for sale.
+          - libaahud.so: our shim (aa/aaw_shim.c) + CarPlay HUD Wide View ${WIDEVIEW_REF} (st1ng nbtevo-carplay-advanced 2.0 + clusterhud
+            client, (c) st1ng, PolyForm Noncommercial 1.0.0) built as an Android Auto copy. It attaches to the prebuilt NBT-AAD daemon
+            (nanaisu / Sq00ky, PolyForm Noncommercial 1.0.0) via LD_PRELOAD set in NBT-AAD's own nbt-aad.env; nbt-aad is not modified.
+          - libclusterhud-svc.so: st1ng clusterhud-service as nbtevo-carplay-advanced 2.0 ships it, unchanged.
+          - AaHudMenu/: the HUD-only menu of nbtevo-carplay-advanced 2.0 with Wide View's rows, renamed, own settings folder.
+          - Turn/lane pictures: see NOTICE-art.txt.
+          - aatile/: nbt-aa-tile + aa-menu-look (c) deathwalker80, PolyForm Noncommercial 1.0.0 (aatile/LICENSE.md).
+          Required Notice: Copyright (c) 2026 nanaisu - NBT-AAD (https://github.com/Sq00ky/Supra-iDrive6-Android-Auto)
+          NOTICE
+          cd out
+          need="libaahud.so install.sh libclusterhud-svc.so clusterhud.version README.md VERSION.txt NOTICE.txt cameras.bin AaHudMenu/AaHudMenu.manifest AaHudMenu/AaHudMenu.xml AaHudMenu/AaHudMenu_ALL_Texts.zip AaHudMenu/AaHudMenu_ALL_Images.zip AaHudMenu/libAaHudMenu.so aatile/aa-tile.sh"
+          for f in $need; do test -f "nbtaahud/$f" || { echo "missing: $f"; exit 1; }; done
+          zip -r -q "mini-nbt-aahud-payload-V${VER}.zip" nbtaahud
+          sha256sum "mini-nbt-aahud-payload-V${VER}.zip" | tee SHA256SUMS.txt
+          ls -la nbtaahud nbtaahud/AaHudMenu
+
+      - name: Publish release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          TAG="aawide-V${VER}"
+          gh release create "$TAG" "out/mini-nbt-aahud-payload-V${VER}.zip" "out/SHA256SUMS.txt" \
+            --title "AA HUD Wide View V${VER}" --prerelease --target "$GITHUB_SHA" \
+            --notes "Android Auto 길안내를 CarPlay HUD Wide View(${WIDEVIEW_REF}) 그림으로 NBT EVO HUD 에. nbt-aad 안에서 clusterhud 서비스로 그림(CarPlay 쪽 서비스가 돌고 있으면 같이 씀). iDrive Connected 메뉴 'AA HUD 고급설정'. 시험 단계(실차 확인 필요)."

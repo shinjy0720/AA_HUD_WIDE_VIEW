@@ -1,0 +1,4 @@
+out/
+wv/
+installer/
+*.o

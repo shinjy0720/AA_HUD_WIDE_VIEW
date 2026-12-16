@@ -1,0 +1,123 @@
+#!/bin/bash
+# build-aa.sh <WVTREE> <CLUSTERHUD> <OUT>
+# From CarPlay HUD Wide View 0.2's built tree (Carplay-Hud-Wide-View v2/build20.py: st1ng nbtevo-carplay-advanced 2.0 with every Wide View
+# patch, built: WVTREE = <out>/work20/nbtevo-carplay-advanced, CLUSTERHUD = <out>/work20/clusterhud), make the Android Auto copy:
+#   OUT/libaahud.so   for nbt-aad (LD_PRELOAD): aa/aaw_shim.c (SSL_read: AA guidance + song; rghook.c's questions answered from them)
+#                     + Wide View's clusterhud client (rgchs.c, rgchsdraw.cpp, rgwide.cpp) + clusterhud's client library
+#   OUT/AaHudMenu/    the iDrive plugin "AA HUD 고급설정" (ConnectedDrive): 2.0's menu plugin with Wide View's menu, HUD-only, every
+#                     CarPlay path renamed, nothing shadowed (mm-ipod and Connectivity are CarPlay's), the CarPlay rows out
+#   OUT/libclusterhud-svc.so, OUT/clusterhud.version   the service as 2.0 ships it (started from /var/opt/aahud when none runs)
+# Nothing is shared with CarPlay's install: every CarPlay path / name in the copy is renamed below and checked.
+set -euo pipefail
+WV=$(cd "$1" && pwd)
+CHS=$(cd "$2" && pwd)
+OUT=$(mkdir -p "$3" && cd "$3" && pwd)
+HERE=$(cd "$(dirname "$0")/.." && pwd)
+[ -f "$WV/plugin/CarPlayMenu.xml" ] && [ -f "$WV/plugin/CarPlayMenu_ALL_Texts.zip" ] && [ -f "$WV/out/tilt.inc" ] && [ -f "$WV/src/rgwide.cpp" ] \
+  || { echo "WVTREE is not Wide View's built 2.0 tree (run Carplay-Hud-Wide-View v2/build20.py)"; exit 1; }
+[ -f "$CHS/include/clusterhud.h" ] && [ -f "$CHS/plugin/libclusterhud-svc.so" ] || { echo "CLUSTERHUD is not the checkout build20.py made"; exit 1; }
+export LLVM_ANY=${LLVM_ANY:-1}   # as Wide View's build20.py: the same flags with the LLVM at hand
+set +u; cd "$WV" && . ./toolchain.sh && cd - >/dev/null; set -u   # CC, LLD, NM, OBJDUMP: 2.0's pinned LLVM (toolchain.sh reads unset vars)
+
+W="$OUT/work"
+rm -rf "$W" "$OUT/AaHudMenu" "$OUT/libaahud.so"
+mkdir -p "$W/out/stubs" "$W/out/chs" "$OUT/AaHudMenu"
+cp -r "$WV/src" "$W/src"
+cp "$WV/out/tilt.inc" "$W/out/"
+
+# ---- 1. every CarPlay path / name renamed in the copy -------------------------------------------------------------------------------
+find "$W/src" -type f \( -name '*.cpp' -o -name '*.h' -o -name '*.c' -o -name '*.inc' \) -print0 | xargs -0 sed -i \
+  -e 's#/var/opt/hmi/data/rw/carplaymenu#/var/opt/hmi/data/rw/aahudmenu#g' \
+  -e 's#/fs/sda1/opt/hmi/data/ID5/carplaymenu#/fs/sda1/opt/hmi/data/ID5/aahudmenu#g' \
+  -e 's#/dev/shmem/carplaymenu#/dev/shmem/aahud#g' \
+  -e 's#Plugins/CarPlayMenu#Plugins/AaHudMenu#g' \
+  -e 's#ID5/Plugins/CarPlayMenu#ID5/Plugins/AaHudMenu#g' \
+  -e 's#CarPlayMenu_create#AaHudMenu_create#g' -e 's#CarPlayMenu_destroy#AaHudMenu_destroy#g' \
+  -e 's#/var/iap/rghook.log#/dev/shmem/aahud-rghook.log#g'
+left=$(grep -rn 'rw/carplaymenu\|ID5/carplaymenu\|shmem/carplaymenu\|Plugins/CarPlayMenu\|CarPlayMenu_create' "$W/src" \
+       --include=*.h --include=*.cpp --include=*.c --include=*.inc | grep -cv '^\S*:[0-9]*:\s*//' || true)
+if [ "$left" != 0 ]; then
+  echo "unrenamed CarPlay path left in the AA copy:"
+  grep -rn 'rw/carplaymenu\|ID5/carplaymenu\|shmem/carplaymenu\|Plugins/CarPlayMenu' "$W/src" | grep -v '^\S*:[0-9]*:\s*//' | head
+  exit 1
+fi
+
+# ---- 2. the AA copy's own changes (each anchor checked: an upstream change fails the build here, not on the car) --------------------
+python3 "$HERE/build/patch_aa.py" "$W/src"
+
+# ---- 3. the menu plugin -------------------------------------------------------------------------------------------------------------
+CF=(-target armv7-none-eabi -march=armv7-a -mfloat-abi=soft -ffreestanding -fPIC -Os -mno-unaligned-access -fno-exceptions -fno-rtti -nostdlib -nostdinc++ -Wno-everything)
+# -Bsymbolic: the HMI loads this plugin next to CarPlayMenu, built from the same code with the same symbol names: each must call its own
+LD=($LLD -shared -z max-page-size=4096 -z common-page-size=4096 -z norelro -z noseparate-code --no-rosegment --hash-style=sysv --no-eh-frame-hdr -z nognustack --allow-shlib-undefined)
+cd "$W"
+$CC "${CF[@]}" -DHUD_NO_MOST -I. -c src/cpm.cpp -o out/cpm.o
+printf '.data\n.globl __exidx_end, __bss_start, _end, _edata, __exidx_start\n__exidx_end: __bss_start: _end: _edata: __exidx_start: .word 0\n.text\n' > out/stubs/fw.s
+for s in $($NM -u out/cpm.o | awk '{print $NF}' | grep '^_ZN3bmw'); do printf '.globl %s\n.type %s,%%function\n%s: bx lr\n' $s $s $s >> out/stubs/fw.s; done
+$CC "${CF[@]}" -c out/stubs/fw.s -o out/stubs/fw.o
+echo > out/stubs/empty.c
+$CC "${CF[@]}" -x c -c out/stubs/empty.c -o out/stubs/empty.o
+"${LD[@]}" -soname libc.so.3 -o out/stubs/libc.so.3 out/stubs/empty.o
+"${LD[@]}" -soname libAppFramework.A.so -o out/stubs/libAppFramework.A.so out/stubs/fw.o
+"${LD[@]}" -soname libCoreFramework.A.so -o out/stubs/libCoreFramework.A.so out/stubs/empty.o
+"${LD[@]}" -Bsymbolic -soname libAaHudMenu.so -o "$OUT/AaHudMenu/libAaHudMenu.so" out/cpm.o -Lout/stubs -l:libAppFramework.A.so \
+  -l:libCoreFramework.A.so -l:libc.so.3
+syms=$($NM -D "$OUT/AaHudMenu/libAaHudMenu.so")
+for f in AaHudMenu_create AaHudMenu_destroy pluginAppInfo; do grep -qw "$f" <<<"$syms" || { echo "libAaHudMenu.so: $f not exported"; exit 1; }; done
+
+# ---- 4. libaahud.so: the shim + Wide View's clusterhud client ------------------------------------------------------------------------
+CHSF=(-target armv7-none-eabi -march=armv7-a -mfloat-abi=soft -ffreestanding -fPIC -Os -mno-unaligned-access -fno-exceptions -fno-rtti -nostdinc++
+      -nostdlib -std=gnu99 -Wall -Wextra -Wno-unused-parameter -DRGHOOK_CHS -I$CHS/include -I$CHS/src/proto -I$CHS/src/port -Isrc)
+CHS_O=()
+for f in $CHS/src/client/*.c $CHS/src/maneuver/maneuver.c $CHS/src/port/chs_aeabi.c; do
+  o=out/chs/$(basename $f .c).o
+  $CC "${CHSF[@]}" -c $f -o $o
+  CHS_O+=($o)
+done
+$CC "${CHSF[@]}" -c src/rgchs.c -o out/chs/rgchs.o
+$CC "${CF[@]}" -fvisibility=hidden -DRGHOOK_CHS -I$CHS/include -Isrc -c src/rgchsdraw.cpp -o out/chs/rgchsdraw.o
+$CC "${CF[@]}" -fvisibility=hidden -DRGHOOK_CHS -I$CHS/include -Isrc -c src/rgwide.cpp -o out/chs/rgwide.o
+$CC -target armv7-none-eabi -march=armv7-a -mfloat-abi=soft -ffreestanding -fPIC -Os -mno-unaligned-access -DRGHOOK_CHS -std=gnu99 \
+    -Wno-incompatible-library-redeclaration -Wno-builtin-requires-header -I"$HERE/aa" -Isrc -c "$HERE/aa/aaw_shim.c" -o out/aaw_shim.o
+"${LD[@]}" -soname libaahud.so -o "$OUT/libaahud.so" out/aaw_shim.o out/chs/rgchs.o out/chs/rgchsdraw.o out/chs/rgwide.o "${CHS_O[@]}" \
+  -Lout/stubs -l:libc.so.3
+syms=$($NM -D "$OUT/libaahud.so")
+for f in SSL_read SSL_new SSL_free; do grep -qw "T $f" <<<"$syms" || { echo "libaahud.so: $f not exported"; exit 1; }; done
+for f in "$OUT/libaahud.so" "$OUT/AaHudMenu/libAaHudMenu.so"; do
+  if $NM -u "$f" | grep -i 'aeabi'; then echo "FAIL: $f leaves the EABI helpers above undefined (QNX's libc.so.3 has none)"; exit 1; fi
+done
+if strings "$OUT/libaahud.so" "$OUT/AaHudMenu/libAaHudMenu.so" | grep -E 'rw/carplaymenu|shmem/carplaymenu|Plugins/CarPlayMenu'; then
+  echo "FAIL: a CarPlay path in the AA binaries"; exit 1
+fi
+
+# ---- 5. menu description, texts, manifest; the service ------------------------------------------------------------------------------
+python3 "$HERE/build/menu_aa.py" "$WV/plugin/CarPlayMenu.xml" "$OUT/AaHudMenu/AaHudMenu.xml" \
+  "$WV/plugin/CarPlayMenu_ALL_Texts.zip" "$OUT/AaHudMenu/AaHudMenu_ALL_Texts.zip"
+[ -f "$WV/plugin/CarPlayMenu_ALL_Images.zip" ] && cp "$WV/plugin/CarPlayMenu_ALL_Images.zip" "$OUT/AaHudMenu/AaHudMenu_ALL_Images.zip"
+images=""
+[ -f "$OUT/AaHudMenu/AaHudMenu_ALL_Images.zip" ] && images='
+			<ImageDBFile>{pluginDir}/AaHudMenu_ALL_Images.zip</ImageDBFile>'
+cat > "$OUT/AaHudMenu/AaHudMenu.manifest" <<XML
+<?xml version="1.0" encoding="utf-8"?>
+<plugin>
+	<name>AaHudMenu</name>
+	<type>App</type>
+	<file>{pluginDir}/AaHudMenu</file>
+	<config>
+		<autoStart>yes</autoStart>
+		<dependencies>
+			<pluginAppConnector>
+				<type>Etch</type>
+				<id>205</id>
+				<asyncCallbacks>yes</asyncCallbacks>
+			</pluginAppConnector>
+		</dependencies>
+		<parameters>
+			<DescFile>{pluginDir}/AaHudMenu.xml</DescFile>
+			<TextDBFile>{pluginDir}/AaHudMenu_ALL_Texts.zip</TextDBFile>$images
+		</parameters>
+	</config>
+</plugin>
+XML
+cp "$CHS/plugin/libclusterhud-svc.so" "$CHS/plugin/clusterhud.version" "$OUT/"
+[ -n "${KEEP_WORK:-}" ] || rm -rf "$W"
+echo "built: $OUT/libaahud.so ($(stat -c %s "$OUT/libaahud.so") bytes), $OUT/AaHudMenu/ ($(ls "$OUT/AaHudMenu" | tr '\n' ' ')), service $(cat "$OUT/clusterhud.version")"
