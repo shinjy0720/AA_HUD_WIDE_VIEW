@@ -7,6 +7,7 @@ Kept: Wide View (HUD) > (every row and "경로 없을 때 가운데 화면" with
 that belong to CarPlay's install (CarPlay full screen, Restart CarPlay, Update from USB, Copy logs to USB, Restart to apply).
 """
 import io
+import os
 import re
 import sys
 import zipfile
@@ -14,6 +15,9 @@ import zipfile
 src, dst, tsrc, tdst = sys.argv[1:5]
 NAME_EN, NAME_KO = 'AA HUD Advanced Settings', 'AA HUD 고급설정'
 DROP = {'5', '144', '990', '991', '9'}  # first screen: full screen, Restart CarPlay, USB update, USB logs, Restart to apply
+AAUSB = bool(os.environ.get('AAUSB'))  # 2026-12-16: "Android Auto USB 업데이트" (AA-Custom tools/aa-usb.sh, build-aa.sh) keeps row 990
+if AAUSB:
+    DROP.discard('990')
 
 s = open(src, encoding='utf-8').read()
 s, n = re.subn(r'(<pluginApp [^>]*?)text="[^"]*"', r'\1text="%s"' % NAME_EN, s, count=1)
@@ -48,6 +52,9 @@ with zipfile.ZipFile(buf, 'w') as z:
                     done = True
             if not done:
                 lines.insert(1, '1=' + NAME_KO)
+            if AAUSB:
+                lines = [l for l in lines if not l.startswith('360=')]
+                lines.insert(1, '360=Android Auto USB 업데이트')
             data = '\n'.join(lines).encode('utf-8')
         z.writestr(zipfile.ZipInfo(nm, (2026, 12, 16, 0, 0, 0)), data, zipfile.ZIP_DEFLATED)
 open(tdst, 'wb').write(buf.getvalue())

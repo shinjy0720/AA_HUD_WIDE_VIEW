@@ -52,6 +52,11 @@ jobs:
         with:
           repository: shinjy0720/AA_HUD_CUSTOM
           path: aac
+      # 2026-12-16: "Android Auto USB 업데이트" in AA HUD 고급설정 runs AA-Custom's tools/aa-usb.sh (installs an unzipped mini-aa-payload)
+      - uses: actions/checkout@v4
+        with:
+          repository: shinjy0720/AA-Custom
+          path: aacustom
       - name: Overlay them on the installer checkout (the paths the builds were written for)
         shell: bash
         run: |
@@ -85,8 +90,12 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          LLVM_ANY=1 KEEP_WORK=1 build/build-aa.sh out/wv/work20/nbtevo-carplay-advanced out/wv/work20/clusterhud out/aa
+          AAUSB="$PWD/aacustom/tools/aa-usb.sh" LLVM_ANY=1 KEEP_WORK=1 build/build-aa.sh out/wv/work20/nbtevo-carplay-advanced out/wv/work20/clusterhud out/aa
           file out/aa/libaahud.so out/aa/AaHudMenu/libAaHudMenu.so
+          grep -q 'action="990"' out/aa/AaHudMenu/AaHudMenu.xml || { echo "Android Auto USB 업데이트 row missing"; exit 1; }
+          ! grep -q 'action="991"' out/aa/AaHudMenu/AaHudMenu.xml || { echo "USB logs row left"; exit 1; }
+          strings out/aa/AaHudMenu/libAaHudMenu.so | grep -q 'aa-usb.sh' || { echo "aa-usb.sh not in the menu"; exit 1; }
+          unzip -p out/aa/AaHudMenu/AaHudMenu_ALL_Texts.zip | grep -q '^360=Android Auto USB' || { echo "row 360 label"; exit 1; }
 
       - name: Tests (parser, shim, end to end on the clusterhud host service, install script on mksh)
         shell: bash
@@ -98,6 +107,7 @@ jobs:
           AAWORK=out/aa/work CLUSTERHUD_SRC=out/wv/work20/clusterhud python3 tests/test_e2e_aa.py -v
           bash -n install/install.sh
           bash install/test_install_hu.sh
+          mksh -n aacustom/tools/aa-usb.sh && bash aacustom/tools/test_aa_usb.sh   # Android Auto USB 업데이트
 
       - name: Assemble payload
         shell: bash
