@@ -22,7 +22,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  WIDEVIEW_REF: v0.2.0-beta.39
+  WIDEVIEW_REF: v0.2.0-beta.40
 
 jobs:
   build:
