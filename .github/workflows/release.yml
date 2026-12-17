@@ -22,7 +22,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  WIDEVIEW_REF: v0.2.0-beta.47
+  WIDEVIEW_REF: v0.2.0-beta.48
 
 jobs:
   build:
@@ -94,6 +94,8 @@ jobs:
           file out/aa/libaahud.so out/aa/AaHudMenu/libAaHudMenu.so
           grep -q 'action="990"' out/aa/AaHudMenu/AaHudMenu.xml || { echo "Android Auto USB 업데이트 row missing"; exit 1; }
           ! grep -q 'action="991"' out/aa/AaHudMenu/AaHudMenu.xml || { echo "USB logs row left"; exit 1; }
+          ! grep -q 'action="1600"' out/aa/AaHudMenu/AaHudMenu.xml || { echo "CarPlay's remove row left"; exit 1; }
+          ! strings out/aa/AaHudMenu/libAaHudMenu.so | grep -q 'SUCCESS: \$ACTION completed' || { echo "CarPlay remover in the AA menu"; exit 1; }
           strings out/aa/AaHudMenu/libAaHudMenu.so | grep -q 'aa-usb.sh' || { echo "aa-usb.sh not in the menu"; exit 1; }
           unzip -p out/aa/AaHudMenu/AaHudMenu_ALL_Texts.zip | grep -q '^360=Android Auto USB' || { echo "row 360 label"; exit 1; }
 

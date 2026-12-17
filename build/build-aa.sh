@@ -23,6 +23,11 @@ W="$OUT/work"
 rm -rf "$W" "$OUT/AaHudMenu" "$OUT/libaahud.so"
 mkdir -p "$W/out/stubs" "$W/out/chs" "$OUT/AaHudMenu"
 cp -r "$WV/src" "$W/src"
+# Wide View 0.2.0-beta.48: the CarPlay remover string (hudcpa20.h, the menu's "플러그인 삭제") is CarPlay's; the AA menu drops that row
+# (build/menu_aa.py): an empty string, not 160 KB of CarPlay's installer in the AA plugin
+if [ -f "$W/src/hudcpa20.h" ]; then
+  printf '// AA HUD Wide View: no CarPlay remover (build/build-aa.sh)\n#pragma once\nstatic const char kCpaSh[] = "";\n' > "$W/src/hudcpa20.h"
+fi
 cp "$WV/out/tilt.inc" "$W/out/"
 
 # ---- 1. every CarPlay path / name renamed in the copy -------------------------------------------------------------------------------
