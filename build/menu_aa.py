@@ -17,7 +17,7 @@ src, dst, tsrc, tdst = sys.argv[1:5]
 NAME_EN, NAME_KO = 'AA HUD Advanced Settings', 'AA HUD 고급설정'
 DROP = {'5', '144', '990', '991', '9', '1600'}  # first screen: full screen, Restart CarPlay, USB update, USB logs, Restart to apply,
 # and Wide View 0.2.0-beta.48's "플러그인 삭제" (CarPlay's carplay-advanced.sh uninstall: not the AA install's own; none before beta.48)
-OPTIONAL = {'1600'}
+OPTIONAL = {'1600', '144'}  # Wide View 0.2.0-beta.63 drops Restart CarPlay itself
 AAUSB = bool(os.environ.get('AAUSB'))  # 2026-12-16: "Android Auto USB 업데이트" (AA-Custom tools/aa-usb.sh, build-aa.sh) keeps row 990
 if AAUSB:
     DROP.discard('990')
