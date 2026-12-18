@@ -110,7 +110,8 @@ for f in $CHS/src/client/*.c $CHS/src/maneuver/maneuver.c $CHS/src/port/chs_aeab
 done
 $CC "${CHSF[@]}" -c src/rgchs.c -o out/chs/rgchs.o
 $CC "${CF[@]}" -fvisibility=hidden -DRGHOOK_CHS -I$CHS/include -Isrc -c src/rgchsdraw.cpp -o out/chs/rgchsdraw.o
-$CC "${CF[@]}" -fvisibility=hidden -DRGHOOK_CHS -I$CHS/include -Isrc -c src/rgwide.cpp -o out/chs/rgwide.o
+# beta.37 (the user 12/18): AA gives no next turn: the song playing now in its row (Wide View 0.2.0-beta.56 WV_SONG_ALWAYS)
+$CC "${CF[@]}" -fvisibility=hidden -DRGHOOK_CHS -DWV_SONG_ALWAYS -I$CHS/include -Isrc -c src/rgwide.cpp -o out/chs/rgwide.o
 $CC -target armv7-none-eabi -march=armv7-a -mfloat-abi=soft -ffreestanding -fPIC -Os -mno-unaligned-access -DRGHOOK_CHS -std=gnu99 \
     -Wno-incompatible-library-redeclaration -Wno-builtin-requires-header -I"$HERE/aa" -Isrc -c "$HERE/aa/aaw_shim.c" -o out/aaw_shim.o
 "${LD[@]}" -soname libaahud.so -o "$OUT/libaahud.so" out/aaw_shim.o out/chs/rgchs.o out/chs/rgchsdraw.o out/chs/rgwide.o "${CHS_O[@]}" \
