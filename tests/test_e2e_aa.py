@@ -127,7 +127,8 @@ class AaWideView(unittest.TestCase):
             objs.append(str(o))
         subprocess.run(['clang'] + CFLAGS + ['-c', '-o', str(d / 'rgchs.o'), str(SRC / 'rgchs.c')], check=True)
         for f in ('rgchsdraw.cpp', 'rgwide.cpp'):
-            subprocess.run(['clang++', '-std=c++11', '-w', '-fno-exceptions', '-fno-rtti', '-DRGHOOK_CHS', '-DWV_SIM_NO', '-I', str(SRC),
+            subprocess.run(['clang++', '-std=c++11', '-w', '-fno-exceptions', '-fno-rtti', '-DRGHOOK_CHS', '-DWV_SIM_NO', '-DWV_SONG_ALWAYS',
+                            '-I', str(SRC),
                             '-I', str(CHS / 'include'), '-c', '-o', str(d / (f + '.o')), str(SRC / f)], check=True)
         subprocess.run(['clang', '-std=gnu99', '-w', '-DAAW_HOST', '-DRGHOOK_CHS', '-I', str(HERE / 'aa'), '-I', str(SRC), '-c', '-o',
                         str(d / 'shim.o'), str(HERE / 'aa/aaw_shim.c')], check=True)
@@ -218,6 +219,15 @@ class AaWideView(unittest.TestCase):
         x, y, w, h = (int(v) for v in SHOW.findall(text)[-1])
         self.assertEqual((w, h), (248, 116))
         self.assertNotIn('picture 1 (route, green', self.rglog())
+
+    def test_song_always_in_the_empty_row(self):
+        # beta.37 (the user 12/18): Android Auto gives no next turn, so the row under the divider shows the song playing now all the
+        # time (here the session's first song, which never gets the 5 s "new song" row)
+        self.aa(song('Love wins all', 'IU'))
+        self.aa(status(1))
+        self.aa(state(step(8, '호수로')))
+        self.aa(position(320, '320', 1, road='중앙로', rem=('4.3', 2), eta='오후 5:54'))
+        self.wait(lambda n, r: re.search(r'wide view: picture \d+ \(route[^)]*, song', r), 'the route picture with the song row')
 
     def test_session_end_takes_the_picture_down_and_the_next_session_starts_again(self):
         self.aa(status(1))
