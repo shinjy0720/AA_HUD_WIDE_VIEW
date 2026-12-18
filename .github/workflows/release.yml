@@ -22,7 +22,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  WIDEVIEW_REF: v0.2.0-beta.67
+  WIDEVIEW_REF: v1.0.0
 
 jobs:
   build:
@@ -151,6 +151,8 @@ jobs:
         run: |
           set -euo pipefail
           TAG="aawide-V${VER}"
+          # 1.0.0: a version without "-" (1.0.0) is a full release (the installer app picks it by default), the betas stay prereleases
+          case "$VER" in *-*) PRE="--prerelease"; NOTE_TAIL=" 시험 단계(실차 확인 필요)." ;; *) PRE=""; NOTE_TAIL=" 정식 버전." ;; esac
           gh release create "$TAG" "out/mini-nbt-aahud-payload-V${VER}.zip" "out/SHA256SUMS.txt" \
-            --title "AA HUD Wide View V${VER}" --prerelease --target "$GITHUB_SHA" \
-            --notes "Android Auto 길안내를 CarPlay HUD Wide View(${WIDEVIEW_REF}) 그림으로 NBT EVO HUD 에. nbt-aad 안에서 clusterhud 서비스로 그림(CarPlay 쪽 서비스가 돌고 있으면 같이 씀). iDrive Connected 메뉴 'AA HUD 고급설정'. 시험 단계(실차 확인 필요)."
+            --title "AA HUD Wide View V${VER}" $PRE --target "$GITHUB_SHA" \
+            --notes "Android Auto 길안내를 CarPlay HUD Wide View(${WIDEVIEW_REF}) 그림으로 NBT EVO HUD 에. nbt-aad 안에서 clusterhud 서비스로 그림(CarPlay 쪽 서비스가 돌고 있으면 같이 씀). iDrive Connected 메뉴 'AA HUD 고급설정'.${NOTE_TAIL}"
