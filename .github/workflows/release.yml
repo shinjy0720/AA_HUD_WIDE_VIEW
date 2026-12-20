@@ -41,7 +41,7 @@ jobs:
           ref: ${{ env.WIDEVIEW_REF }}
           path: wv
 
-      - name: Checkout CarPlay HUD Wide View main (the camera DB and art notice, tools/adas · tools/art_pf; 12/20: no installer checkout)
+      - name: Checkout CarPlay HUD Wide View main (the camera DB and art notice, tools/adas and tools/art_pf, no installer checkout since 12/20)
         uses: actions/checkout@v4
         with:
           repository: shinjy0720/carplay-hud-wide-view
