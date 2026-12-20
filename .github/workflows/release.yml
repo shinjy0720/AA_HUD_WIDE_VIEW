@@ -117,7 +117,8 @@ jobs:
           cp wvtools/tools/adas/data/cameras.bin "$P/cameras.bin"
           cp wvtools/tools/art_pf/NOTICE-art.txt "$P/"
           [ -f out/wv/work20/nbtevo-carplay-advanced/LICENSE ] && cp out/wv/work20/nbtevo-carplay-advanced/LICENSE "$P/LICENSE" || true
-          bash aac/tools/nbt-aahud/pack-aa-tile.sh "$P"   # home-screen Android Auto tile (deathwalker80/nbt-aa-tile) → aatile/
+          mkdir -p tile/tools tile/third_party && cp -r aac/tools/nbt-aahud tile/tools/ && cp -r third_party/nbt-aa-tile tile/third_party/
+          bash tile/tools/nbt-aahud/pack-aa-tile.sh "$P"   # home-screen Android Auto tile (deathwalker80/nbt-aa-tile, third_party/ here since 12/20) → aatile/
           printf 'V%s\n' "$VER" > "$P/VERSION.txt"
           cat > "$P/NOTICE.txt" <<NOTICE
           AA HUD Wide View $VER (AA HUD 고급설정) for the MINI Custom App Installer. Not for sale.

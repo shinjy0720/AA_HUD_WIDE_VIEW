@@ -1,0 +1,1 @@
+deathwalker80/nbt-aa-tile @ 18d7a50ef96dc58dce3ab3f7fce02057989f196b (2026-11-27), PolyForm Noncommercial 1.0.0 — 원본 그대로(빌드·스크립트 경로 조정은 tools/nbt-aahud/pack-aa-tile.sh 가 패키지에서만)
