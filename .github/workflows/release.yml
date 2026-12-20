@@ -13,6 +13,10 @@ on:
       version:
         description: "version (e.g. 0.1.0-beta.2); empty = VERSION"
         required: false
+      publish:
+        description: "publish the release (false: build and test only)"
+        required: false
+        default: "true"
 
 permissions:
   contents: write
@@ -37,18 +41,15 @@ jobs:
           ref: ${{ env.WIDEVIEW_REF }}
           path: wv
 
-      - name: Checkout MINI-Custom-App-Installer (camera DB, home-screen tile, art notice)
+      - name: Checkout CarPlay HUD Wide View main (the camera DB and art notice, tools/adas · tools/art_pf; 12/20: no installer checkout)
         uses: actions/checkout@v4
         with:
-          repository: shinjy0720/MINI-Custom-App-Installer
-          path: installer
+          repository: shinjy0720/carplay-hud-wide-view
+          path: wvtools
+          sparse-checkout: tools
 
-      - name: Checkout Carplay_Hud_Custom and AA_HUD_CUSTOM (the MINI custom sources, split out of the installer repo 2026-12-16)
+      - name: Checkout AA_HUD_CUSTOM (the home-screen tile packer, tools/nbt-aahud)
         uses: actions/checkout@v4
-        with:
-          repository: shinjy0720/Carplay_Hud_Custom
-          path: cphc
-      - uses: actions/checkout@v4
         with:
           repository: shinjy0720/AA_HUD_CUSTOM
           path: aac
@@ -57,14 +58,6 @@ jobs:
         with:
           repository: shinjy0720/AA-Custom
           path: aacustom
-      - name: Overlay them on the installer checkout (the paths the builds were written for)
-        shell: bash
-        run: |
-          set -euo pipefail
-          cp -r cphc/patch cphc/upstream installer/
-          cp cphc/.github/workflows/build-hud-release.yml installer/.github/workflows/build-hud-release.yml
-          cp -r aac/tools/nbt-aahud installer/tools/
-
       - name: Toolchain
         run: |
           sudo apt-get update -q
@@ -84,7 +77,7 @@ jobs:
         run: |
           set -euo pipefail
           cd wv && tools/fetch_fonts.sh && cd ..
-          LLVM_ANY=1 python3 wv/v2/build20.py out/wv "${WIDEVIEW_REF#v}" installer/tools/adas/data/cameras.bin
+          LLVM_ANY=1 python3 wv/v2/build20.py out/wv "${WIDEVIEW_REF#v}" wvtools/tools/adas/data/cameras.bin
 
       - name: Build the Android Auto copy (libaahud.so + AaHudMenu + clusterhud service)
         shell: bash
@@ -121,10 +114,10 @@ jobs:
           cp -r out/aa/AaHudMenu "$P/AaHudMenu"
           cp install/install.sh "$P/"
           cp README.md "$P/README.md"
-          cp installer/tools/adas/data/cameras.bin "$P/cameras.bin"
-          cp installer/tools/art_pf/NOTICE-art.txt "$P/"
+          cp wvtools/tools/adas/data/cameras.bin "$P/cameras.bin"
+          cp wvtools/tools/art_pf/NOTICE-art.txt "$P/"
           [ -f out/wv/work20/nbtevo-carplay-advanced/LICENSE ] && cp out/wv/work20/nbtevo-carplay-advanced/LICENSE "$P/LICENSE" || true
-          bash installer/tools/nbt-aahud/pack-aa-tile.sh "$P"   # home-screen Android Auto tile (deathwalker80/nbt-aa-tile) → aatile/
+          bash aac/tools/nbt-aahud/pack-aa-tile.sh "$P"   # home-screen Android Auto tile (deathwalker80/nbt-aa-tile) → aatile/
           printf 'V%s\n' "$VER" > "$P/VERSION.txt"
           cat > "$P/NOTICE.txt" <<NOTICE
           AA HUD Wide View $VER (AA HUD 고급설정) for the MINI Custom App Installer. Not for sale.
@@ -150,6 +143,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
+          if [ "${{ github.event.inputs.publish }}" = false ]; then echo "publish=false: build and test only"; exit 0; fi
           TAG="aawide-V${VER}"
           # 1.0.0: a version without "-" (1.0.0) is a full release (the installer app picks it by default), the betas stay prereleases
           case "$VER" in *-*) PRE="--prerelease"; NOTE_TAIL=" 시험 단계(실차 확인 필요)." ;; *) PRE=""; NOTE_TAIL=" 정식 버전." ;; esac
