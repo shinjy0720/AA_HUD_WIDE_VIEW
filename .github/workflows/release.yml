@@ -26,7 +26,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  WIDEVIEW_REF: v1.0.17
+  WIDEVIEW_REF: 58e489a5578f390df09b11bac059090bb24a34ac
 
 jobs:
   build:
@@ -77,7 +77,7 @@ jobs:
         run: |
           set -euo pipefail
           cd wv && tools/fetch_fonts.sh && cd ..
-          LLVM_ANY=1 python3 wv/v2/build20.py out/wv "${WIDEVIEW_REF#v}" wvtools/tools/adas/data/cameras.bin
+          LLVM_ANY=1 python3 wv/v2/build20.py out/wv "$VER" wvtools/tools/adas/data/cameras.bin
 
       - name: Build the Android Auto copy (libaahud.so + AaHudMenu + clusterhud service)
         shell: bash
