@@ -6,7 +6,7 @@ The Android Auto edition of [CP Wide View](https://github.com/shinjy0720/Carplay
 It is a release source in the MINI Custom App Installer app's NBT **Android Auto HUD** tab, chosen instead of the older AA HUD (nbt-aahud)
 (same install path, same iDrive menu name **AA HUD advanced settings** — only one of the two is installed).
 
-- **Current version: 1.0.16** (based on CP Wide View `v1.0.16`) · release name `AA Wide View V<version>`, tag `aawide-V<version>`
+- **Current version: 1.0.17** (based on CP Wide View `v1.0.17`) · release name `AA Wide View V<version>`, tag `aawide-V<version>`
 - Needs: NBT Evo + [NBT-AAD](https://github.com/Sq00ky/Supra-iDrive6-Android-Auto) (installed first from the app's Android Auto tab) + a HUD
 
 ## What is inside
@@ -22,7 +22,7 @@ It is a release source in the MINI Custom App Installer app's NBT **Android Auto
 
 ## How it is built
 
-1. CP Wide View is checked out at a fixed tag (`WIDEVIEW_REF` in `release.yml`, now `v1.0.16`) and built with its `v2/build20.py`
+1. CP Wide View is checked out at a fixed tag (`WIDEVIEW_REF` in `release.yml`, now `v1.0.17`) and built with its `v2/build20.py`
    (st1ng nbtevo-carplay-advanced 2.0.0-beta.13 + clusterhud + the Wide View patches).
 2. `build/build-aa.sh` makes an Android Auto copy of that build tree.
    - Every CarPlay path and name is renamed (`rw/carplaymenu` → `rw/aahudmenu`, `Plugins/CarPlayMenu` → `Plugins/AaHudMenu`, `/dev/shmem/carplaymenu` → `/dev/shmem/aahud` …) and checked that none is left.
@@ -37,9 +37,9 @@ Changing `VERSION` on main makes a release (a manual run also works). When CP Wi
 Local build:
 
 ```sh
-git clone --branch v1.0.16 https://github.com/shinjy0720/carplay-hud-wide-view wv
+git clone --branch v1.0.17 https://github.com/shinjy0720/carplay-hud-wide-view wv
 (cd wv && tools/fetch_fonts.sh)
-LLVM_ANY=1 python3 wv/v2/build20.py out/wv 1.0.16 wv/tools/adas/data/cameras.bin
+LLVM_ANY=1 python3 wv/v2/build20.py out/wv 1.0.17 wv/tools/adas/data/cameras.bin
 LLVM_ANY=1 KEEP_WORK=1 build/build-aa.sh out/wv/work20/nbtevo-carplay-advanced out/wv/work20/clusterhud out/aa
 AAWORK=out/aa/work CLUSTERHUD_SRC=out/wv/work20/clusterhud python3 tests/test_e2e_aa.py
 ```

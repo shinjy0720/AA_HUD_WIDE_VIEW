@@ -6,7 +6,8 @@
 #                     + Wide View's clusterhud client (rgchs.c, rgchsdraw.cpp, rgwide.cpp) + clusterhud's client library
 #   OUT/AaHudMenu/    the iDrive plugin "AA HUD 고급설정" (ConnectedDrive): 2.0's menu plugin with Wide View's menu, HUD-only, every
 #                     CarPlay path renamed, nothing shadowed (mm-ipod and Connectivity are CarPlay's), the CarPlay rows out
-#   OUT/libclusterhud-svc.so, OUT/clusterhud.version   the service as 2.0 ships it (started from /var/opt/aahud when none runs)
+#   OUT/libclusterhud-svc.so, OUT/clusterhud.version   the service Wide View ships (WVTREE/plugin: rebuilt with its v2/chs_swap.py; started from
+#                     /var/opt/aahud when none runs). Until 1.0.16 this was 2.0's own prebuilt, without Wide View's fixes
 # Nothing is shared with CarPlay's install: every CarPlay path / name in the copy is renamed below and checked.
 set -euo pipefail
 WV=$(cd "$1" && pwd)
@@ -154,6 +155,9 @@ cat > "$OUT/AaHudMenu/AaHudMenu.manifest" <<XML
 	</config>
 </plugin>
 XML
-cp "$CHS/plugin/libclusterhud-svc.so" "$CHS/plugin/clusterhud.version" "$OUT/"
+cp "$WV/plugin/libclusterhud-svc.so" "$WV/plugin/clusterhud.version" "$OUT/"
+if cmp -s "$OUT/libclusterhud-svc.so" "$CHS/plugin/libclusterhud-svc.so"; then
+  echo "the HUD service is 2.0's own prebuilt, not Wide View's rebuilt one (v2/chs_swap.py)"; exit 1
+fi
 [ -n "${KEEP_WORK:-}" ] || rm -rf "$W"
 echo "built: $OUT/libaahud.so ($(stat -c %s "$OUT/libaahud.so") bytes), $OUT/AaHudMenu/ ($(ls "$OUT/AaHudMenu" | tr '\n' ' ')), service $(cat "$OUT/clusterhud.version")"
