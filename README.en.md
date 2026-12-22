@@ -6,7 +6,7 @@ The Android Auto edition of [CP Wide View](https://github.com/shinjy0720/Carplay
 It is a release source in the MINI Custom App Installer app's NBT **Android Auto HUD** tab, chosen instead of the older AA HUD (nbt-aahud)
 (same install path, same iDrive menu name **AA HUD advanced settings** — only one of the two is installed).
 
-- **Current version: 1.0.17** (based on CP Wide View `v1.0.17`) · release name `AA Wide View V<version>`, tag `aawide-V<version>`
+- **Current version: 1.0.18** (based on CP Wide View `v1.0.17`) · release name `AA Wide View V<version>`, tag `aawide-V<version>`
 - Needs: NBT Evo + [NBT-AAD](https://github.com/Sq00ky/Supra-iDrive6-Android-Auto) (installed first from the app's Android Auto tab) + a HUD
 
 ## What is inside

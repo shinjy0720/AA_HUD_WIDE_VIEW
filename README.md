@@ -6,7 +6,7 @@ Android Auto 길안내를 **[CP Wide View](https://github.com/shinjy0720/Carplay
 MINI Custom App Installer 앱의 NBT **Android Auto HUD** 탭에서 기존 AA HUD(nbt-aahud) 대신 고를 수 있는 릴리스 소스입니다
 (같은 설치 경로, 같은 iDrive 메뉴 이름 **AA HUD 고급설정** — 둘 중 하나만 설치됩니다).
 
-- **지금 버전: 1.0.17** (바탕 CP Wide View `v1.0.17`) · 릴리스 이름 `AA Wide View V<버전>`, 태그 `aawide-V<버전>`
+- **지금 버전: 1.0.18** (바탕 CP Wide View `v1.0.17`) · 릴리스 이름 `AA Wide View V<버전>`, 태그 `aawide-V<버전>`
 - 필요: NBT Evo + [NBT-AAD](https://github.com/Sq00ky/Supra-iDrive6-Android-Auto)(앱의 Android Auto 탭으로 먼저 설치) + HUD
 
 ## 무엇이 들어 있나
