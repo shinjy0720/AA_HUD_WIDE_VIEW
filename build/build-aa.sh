@@ -36,10 +36,14 @@ find "$W/src" -type f \( -name '*.cpp' -o -name '*.h' -o -name '*.c' -o -name '*
   -e 's#/var/opt/hmi/data/rw/carplaymenu#/var/opt/hmi/data/rw/aahudmenu#g' \
   -e 's#/fs/sda1/opt/hmi/data/ID5/carplaymenu#/fs/sda1/opt/hmi/data/ID5/aahudmenu#g' \
   -e 's#/dev/shmem/carplaymenu#/dev/shmem/aahud#g' \
+  -e 's#/var/opt/hmi/data/rw/clusterhud/prefs#/var/opt/aahud/prefs#g' \
   -e 's#Plugins/CarPlayMenu#Plugins/AaHudMenu#g' \
   -e 's#ID5/Plugins/CarPlayMenu#ID5/Plugins/AaHudMenu#g' \
   -e 's#CarPlayMenu_create#AaHudMenu_create#g' -e 's#CarPlayMenu_destroy#AaHudMenu_destroy#g' \
   -e 's#/var/iap/rghook.log#/dev/shmem/aahud-rghook.log#g'
+# 1.0.17 (car 12/23, the 계기판 ticks went off every 30 s): the AA service's switches are in ITS home (CLUSTERHUD_HOME=/var/opt/aahud); the
+# menu wrote kombi_nav 0 into CarPlay's folder, where the AA service never looks
+grep -rq '/var/opt/aahud/prefs/kombi_nav' "$W/src" || { echo "the menu's kombi_nav switch is not in the AA service's folder"; exit 1; }
 left=$(grep -rn 'rw/carplaymenu\|ID5/carplaymenu\|shmem/carplaymenu\|Plugins/CarPlayMenu\|CarPlayMenu_create' "$W/src" \
        --include=*.h --include=*.cpp --include=*.c --include=*.inc | grep -cv '^\S*:[0-9]*:\s*//' || true)
 if [ "$left" != 0 ]; then

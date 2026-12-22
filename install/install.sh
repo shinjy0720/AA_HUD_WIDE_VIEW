@@ -38,7 +38,7 @@ TAG_BEGIN='# >>> aahud (MINI Custom App Installer: removed by AA HUD uninstall)'
 TAG_END='# <<< aahud'
 DIS='#aahud-off# '                       # prefix for a user's own NBT_HUDTERM / LD_PRELOAD line we parked
 MENU_FILES="AaHudMenu.manifest AaHudMenu.xml AaHudMenu_ALL_Texts.zip AaHudMenu_ALL_Images.zip libAaHudMenu.so"
-SVC_FILES="libclusterhud-svc.so clusterhud.version"   # the clusterhud service as 2.0 ships it
+SVC_FILES="libclusterhud-svc.so clusterhud.version"   # the clusterhud service as Wide View builds it
 
 # One line, exactly as given: ksh's own print -r (QNX ksh / mksh have no printf); bash (PC tests) has no print → echo.
 if (print -r -- x) >/dev/null 2>&1; then put(){ print -r -- "$1"; }; else put(){ echo "$1"; }; fi
@@ -191,6 +191,8 @@ install_service(){   # the clusterhud service (2.0's prebuilt): libaahud.so's cl
     diff "$S/$f" "$HOME_D/$f" >/dev/null 2>&1 || die "$f 검증 실패"
   done
   chmod 755 "$HOME_D/libclusterhud-svc.so"
+  # 1.0.17: 서비스가 30초마다 계기판 선택을 '내비만'(E0/0 702 Set 0400)으로 덮어써 iDrive '계기판' 항목이 꺼지던 것(실차 12/23) — 안 보내게
+  mkdir -p "$HOME_D/prefs" && put 0 > "$HOME_D/prefs/kombi_nav" || die "HUD 서비스 설정(kombi_nav) 쓰기 실패"
   say "clusterhud 서비스 $(cat "$HOME_D/clusterhud.version" 2>/dev/null) 설치: $HOME_D (CarPlay 쪽 서비스가 돌고 있으면 그것을 같이 씀)"
 }
 
@@ -228,7 +230,8 @@ do_uninstall(){
   done
   unwrap_legacy
   forget_v03
-  rm -f "$LIB" "$HOME_D/flavour"; for f in $SVC_FILES; do rm -f "$HOME_D/$f"; done; rmdir "$HOME_D" 2>/dev/null
+  rm -f "$LIB" "$HOME_D/flavour" "$HOME_D/prefs/kombi_nav"; for f in $SVC_FILES; do rm -f "$HOME_D/$f"; done
+  rmdir "$HOME_D/prefs" "$HOME_D/state" "$HOME_D" 2>/dev/null
   if [ -d "$MENU" ]; then rm -rf "$MENU" && say "iDrive 메뉴 'AA HUD 고급설정' 제거(다음 HMI 시작부터 사라짐)."; fi
   if [ -d "$SW" ]; then rm -rf "$SW" && say "AA HUD 설정 폴더 제거: $SW"; fi
   for f in routeguidance hudcmd pos gps climate drive wvstart rghook.log most.log usbreq usb.sh; do rm -f "$R0/dev/shmem/aahud-$f"; done

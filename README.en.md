@@ -14,7 +14,7 @@ It is a release source in the MINI Custom App Installer app's NBT **Android Auto
 | File | What it does |
 |---|---|
 | `libaahud.so` | Loaded into NBT-AAD (`nbt-aad`) with `LD_PRELOAD`. Reads the Android Auto guidance and song messages (channels 10 and 12) and sends Wide View's drawing (junction-view bitmap, lanes, remaining distance and arrival, next turn, climate, cameras, the no-route screen) to the HUD through the clusterhud service. |
-| `libclusterhud-svc.so`, `clusterhud.version` | st1ng's clusterhud service (as 2.0 ships it). If the CarPlay side's service already runs it is shared; otherwise it starts from `/var/opt/aahud`. |
+| `libclusterhud-svc.so`, `clusterhud.version` | st1ng's clusterhud service (rebuilt with Wide View's fixes, 0.5.20). If the CarPlay side's service already runs it is shared; otherwise it starts from `/var/opt/aahud`. |
 | `AaHudMenu/` | iDrive Connected menu **AA HUD advanced settings**: Wide View on/off, vehicle type (MINI 6WA / 6WB + HUD), no-route car paint, USB update and USB logs. Settings live in `rw/aahudmenu` (not shared with CarPlay). |
 | `install.sh` | Adds a `# >>> aahud` block (`LD_PRELOAD`, `CLUSTERHUD_HOME`) to NBT-AAD's `nbt-aad.env` and installs the menu, service and camera DB. Also `uninstall`, `status`. |
 | `cameras.bin` | Speed-camera database (from the installer repo's `tools/adas/data`). |

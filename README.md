@@ -14,7 +14,7 @@ MINI Custom App Installer 앱의 NBT **Android Auto HUD** 탭에서 기존 AA HU
 | 파일 | 하는 일 |
 |---|---|
 | `libaahud.so` | NBT-AAD(`nbt-aad`)에 `LD_PRELOAD` 로 붙는 라이브러리. AA 길안내/노래 메시지(채널 10·12)를 읽어 Wide View 의 그리기(교차로 뷰 비트맵, 차선, 남은 거리·도착 시간, 다음 턴, 공조, 카메라, 무목적지 화면)를 clusterhud 서비스로 HUD 에 보냅니다. |
-| `libclusterhud-svc.so`, `clusterhud.version` | st1ng clusterhud 서비스(2.0 이 싣는 그대로). CarPlay 쪽 서비스가 이미 돌고 있으면 그걸 같이 쓰고, 없을 때만 `/var/opt/aahud` 에서 띄웁니다. |
+| `libclusterhud-svc.so`, `clusterhud.version` | st1ng clusterhud 서비스(Wide View 가 고쳐 빌드한 것, 0.5.20). CarPlay 쪽 서비스가 이미 돌고 있으면 그걸 같이 쓰고, 없을 때만 `/var/opt/aahud` 에서 띄웁니다. |
 | `AaHudMenu/` | iDrive Connected 메뉴 **AA HUD 고급설정**. Wide View 켜기/끄기, 차종(MINI 6WA/6WB + HUD), 무경로 차 색상, USB 업데이트·USB 로그. 설정은 `rw/aahudmenu` 에 따로 저장(CarPlay 설정과 공유 안 함). |
 | `install.sh` | NBT-AAD 의 `nbt-aad.env` 에 `# >>> aahud` 블록(`LD_PRELOAD`, `CLUSTERHUD_HOME`)을 넣고 메뉴·서비스·카메라 DB 를 설치. `uninstall`, `status` 지원. |
 | `cameras.bin` | 과속 카메라 DB (설치 앱 레포의 `tools/adas/data`). |
