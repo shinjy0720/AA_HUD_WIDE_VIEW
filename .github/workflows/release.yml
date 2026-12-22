@@ -26,7 +26,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  WIDEVIEW_REF: v1.0.16
+  WIDEVIEW_REF: v1.0.17
 
 jobs:
   build:
@@ -125,7 +125,7 @@ jobs:
           - libaahud.so: our shim (aa/aaw_shim.c) + CarPlay HUD Wide View ${WIDEVIEW_REF} (st1ng nbtevo-carplay-advanced 2.0 + clusterhud
             client, (c) st1ng, PolyForm Noncommercial 1.0.0) built as an Android Auto copy. It attaches to the prebuilt NBT-AAD daemon
             (nanaisu / Sq00ky, PolyForm Noncommercial 1.0.0) via LD_PRELOAD set in NBT-AAD's own nbt-aad.env; nbt-aad is not modified.
-          - libclusterhud-svc.so: st1ng clusterhud-service as nbtevo-carplay-advanced 2.0 ships it, unchanged.
+          - libclusterhud-svc.so: st1ng clusterhud-service, rebuilt with CarPlay HUD Wide View's changes (v2/chs_swap.py).
           - AaHudMenu/: the HUD-only menu of nbtevo-carplay-advanced 2.0 with Wide View's rows, renamed, own settings folder.
           - Turn/lane pictures: see NOTICE-art.txt.
           - aatile/: nbt-aa-tile + aa-menu-look (c) deathwalker80, PolyForm Noncommercial 1.0.0 (aatile/LICENSE.md).

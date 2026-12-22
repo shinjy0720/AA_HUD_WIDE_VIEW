@@ -35,6 +35,7 @@ grep -x f56 "$A/wideview_car" >/dev/null && [ -f "$A/hud_car" ] || fail "setting
 [ ! -f "$A/build.tab" ] || fail "non-switch copied"
 grep -x "CLUSTERHUD_HOME=$R0/var/opt/aahud" "$R0/opt/aa/nbt-aad.env" >/dev/null || fail "service home in the env block"
 [ -f "$R0/var/opt/aahud/libclusterhud-svc.so" ] && grep -x 0.5.14 "$R0/var/opt/aahud/clusterhud.version" >/dev/null || fail "service installed"
+grep -x 0 "$R0/var/opt/aahud/prefs/kombi_nav" >/dev/null || fail "kombi_nav 0 (the 계기판 ticks) written for the service"
 [ -f "$R0/var/opt/hmi/data/rw/Plugins/AaHudMenu/AaHudMenu_ALL_Images.zip" ] || fail "menu images"
 run install                                         # again: idempotent, one block
 [ "$(grep -c '^LD_PRELOAD=' "$R0/opt/aa/nbt-aad.env")" = 1 ] || fail "block twice"
@@ -48,6 +49,7 @@ run menu-on
 run status
 grep 'AA HUD 적용됨' "$T/out" >/dev/null && grep 'AA HUD Wide View' "$T/out" >/dev/null && grep 'clusterhud 서비스: ' "$T/out" >/dev/null || fail "status"
 run uninstall
+[ ! -e "$R0/var/opt/aahud" ] || fail "the service folder left after uninstall"
 diff "$T/env.orig" "$R0/opt/aa/nbt-aad.env" >/dev/null || fail "user env not restored"
 [ ! -e "$R0/var/opt/nbtapp/data/com.github.sq00ky.android-auto/nbt-aad.env" ] || fail "package env left"
 [ ! -e "$R0/var/opt/hmi/data/rw/Plugins/AaHudMenu" ] && [ ! -e "$R0/var/opt/hmi/data/rw/aahudmenu" ] && [ ! -e "$R0/var/opt/aahud" ] || fail "ours left"

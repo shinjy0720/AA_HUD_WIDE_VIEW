@@ -6,7 +6,8 @@
 #                     + Wide View's clusterhud client (rgchs.c, rgchsdraw.cpp, rgwide.cpp) + clusterhud's client library
 #   OUT/AaHudMenu/    the iDrive plugin "AA HUD 고급설정" (ConnectedDrive): 2.0's menu plugin with Wide View's menu, HUD-only, every
 #                     CarPlay path renamed, nothing shadowed (mm-ipod and Connectivity are CarPlay's), the CarPlay rows out
-#   OUT/libclusterhud-svc.so, OUT/clusterhud.version   the service as 2.0 ships it (started from /var/opt/aahud when none runs)
+#   OUT/libclusterhud-svc.so, OUT/clusterhud.version   the service Wide View ships (WVTREE/plugin: rebuilt with its v2/chs_swap.py; started from
+#                     /var/opt/aahud when none runs). Until 1.0.16 this was 2.0's own prebuilt, without Wide View's fixes
 # Nothing is shared with CarPlay's install: every CarPlay path / name in the copy is renamed below and checked.
 set -euo pipefail
 WV=$(cd "$1" && pwd)
@@ -35,10 +36,14 @@ find "$W/src" -type f \( -name '*.cpp' -o -name '*.h' -o -name '*.c' -o -name '*
   -e 's#/var/opt/hmi/data/rw/carplaymenu#/var/opt/hmi/data/rw/aahudmenu#g' \
   -e 's#/fs/sda1/opt/hmi/data/ID5/carplaymenu#/fs/sda1/opt/hmi/data/ID5/aahudmenu#g' \
   -e 's#/dev/shmem/carplaymenu#/dev/shmem/aahud#g' \
+  -e 's#/var/opt/hmi/data/rw/clusterhud/prefs#/var/opt/aahud/prefs#g' \
   -e 's#Plugins/CarPlayMenu#Plugins/AaHudMenu#g' \
   -e 's#ID5/Plugins/CarPlayMenu#ID5/Plugins/AaHudMenu#g' \
   -e 's#CarPlayMenu_create#AaHudMenu_create#g' -e 's#CarPlayMenu_destroy#AaHudMenu_destroy#g' \
   -e 's#/var/iap/rghook.log#/dev/shmem/aahud-rghook.log#g'
+# 1.0.17 (car 12/23, the 계기판 ticks went off every 30 s): the AA service's switches are in ITS home (CLUSTERHUD_HOME=/var/opt/aahud); the
+# menu wrote kombi_nav 0 into CarPlay's folder, where the AA service never looks
+grep -rq '/var/opt/aahud/prefs/kombi_nav' "$W/src" || { echo "the menu's kombi_nav switch is not in the AA service's folder"; exit 1; }
 left=$(grep -rn 'rw/carplaymenu\|ID5/carplaymenu\|shmem/carplaymenu\|Plugins/CarPlayMenu\|CarPlayMenu_create' "$W/src" \
        --include=*.h --include=*.cpp --include=*.c --include=*.inc | grep -cv '^\S*:[0-9]*:\s*//' || true)
 if [ "$left" != 0 ]; then
@@ -154,6 +159,9 @@ cat > "$OUT/AaHudMenu/AaHudMenu.manifest" <<XML
 	</config>
 </plugin>
 XML
-cp "$CHS/plugin/libclusterhud-svc.so" "$CHS/plugin/clusterhud.version" "$OUT/"
+cp "$WV/plugin/libclusterhud-svc.so" "$WV/plugin/clusterhud.version" "$OUT/"
+if cmp -s "$OUT/libclusterhud-svc.so" "$CHS/plugin/libclusterhud-svc.so"; then
+  echo "the HUD service is 2.0's own prebuilt, not Wide View's rebuilt one (v2/chs_swap.py)"; exit 1
+fi
 [ -n "${KEEP_WORK:-}" ] || rm -rf "$W"
 echo "built: $OUT/libaahud.so ($(stat -c %s "$OUT/libaahud.so") bytes), $OUT/AaHudMenu/ ($(ls "$OUT/AaHudMenu" | tr '\n' ' ')), service $(cat "$OUT/clusterhud.version")"
