@@ -242,6 +242,11 @@ class AaWideView(unittest.TestCase):
         n0 = len(re.findall(r'worker started', self.rglog()))
         self.aa(song('Next', 'Artist'))  # a new session's first message
         self.wait(lambda n, r: len(re.findall(r'worker started', r)) == n0 + 1, 'a new worker for the next session')
+        # 1.0.18: and its picture (nbt-aad lives on between sessions, mm-ipod does not: the HUD was never claimed again after the first)
+        shown = len(SHOW.findall(self.log.read_text()))
+        self.wait(lambda n, r: len(SHOW.findall(n)) > shown or SHOW.search(n.split('clear d=1 a=2')[-1]), 'the second session\'s picture')
+        self.assertEqual(self.rglog().count('HUD MAP claimed: 0'), 2)
+        self.assertNotIn('8 times in a row', self.rglog())
 
 
 if __name__ == '__main__':

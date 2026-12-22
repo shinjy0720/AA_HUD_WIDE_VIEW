@@ -48,7 +48,10 @@ run install                                         # install after menu-off: th
 run menu-on
 run status
 grep 'AA HUD 적용됨' "$T/out" >/dev/null && grep 'AA HUD Wide View' "$T/out" >/dev/null && grep 'clusterhud 서비스: ' "$T/out" >/dev/null || fail "status"
+# 1.0.18: a running HUD service (its pid file) is stopped
+sleep 60 & SVCPID=$!; mkdir -p "$R0/dev/shmem"; echo $SVCPID > "$R0/dev/shmem/clusterhud-pid"
 run uninstall
+if kill -0 $SVCPID 2>/dev/null; then kill $SVCPID; fail "the running HUD service was not stopped"; fi
 [ ! -e "$R0/var/opt/aahud" ] || fail "the service folder left after uninstall"
 diff "$T/env.orig" "$R0/opt/aa/nbt-aad.env" >/dev/null || fail "user env not restored"
 [ ! -e "$R0/var/opt/nbtapp/data/com.github.sq00ky.android-auto/nbt-aad.env" ] || fail "package env left"

@@ -69,11 +69,31 @@ void rgc_session_end(void) {
   }
 }
 
-void rgc_kick(void) {''', 'session end'),
+void rgc_kick(void) {
+  if (rgc_stop && rgc_done) { /* 1.0.18: the last session's worker took longer to end than rgc_session_end waited */
+    rgc_stop = 0;
+    rgc_done = 0;
+    __atomic_store_n(&rgc_started, 0, __ATOMIC_RELEASE);
+  }''', 'session end'),
+    # 1.0.18: mm-ipod is a new process for every CarPlay session, nbt-aad stays: what Wide View knew of the last session goes
+    ('  rgc_t0 = rgc_now_ms();\n', '  rgc_t0 = rgc_now_ms();\n  rgw_session_start(); /* AA: a new session in the same process */\n', 'session start'),
+    ('static volatile int rgc_started, rgc_stop, rgc_done;\n',
+     'static volatile int rgc_started, rgc_stop, rgc_done;\nvoid rgw_session_start(void); /* rgwide.cpp (build/patch_aa.py) */\n', 'its declaration'),
 ])
 
 # ---- rgwide.cpp: what Android Auto does not send ----------------------------------------------------------------------------------
 edit('rgwide.cpp', [
+    # 1.0.18: from the second Android Auto session on, Wide View still thought it held the HUD of the first one's connection: it never
+    # claimed it again, every picture was refused and the HUD stayed empty until the head unit restarted
+    ('extern "C" void rgw_remove(struct chs *c) {\n',
+     'extern "C" void rgw_session_start(void) {\n'
+     '  zero(&g_h, sizeof g_h);\n'
+     '  g_reopenTries = g_reopenMs = 0;\n'
+     '  g_reclaimAt[0] = g_reclaimAt[1] = g_reclaimAt[2] = g_lastReclaim = 0;\n'
+     '}\n'
+     'extern "C" void rgw_remove(struct chs *c) {\n', 'session start'),
+    ('  *c = chs_open("carplay", CHS_ABI);', '  *c = chs_open("androidauto", CHS_ABI);', 'the app id when the session is opened again'),
+    ('OFF until the next boot: mm-ipod started %u times', 'OFF until the next boot: nbt-aad started %u times', 'the crash line'),
     # AA gives the step after this one without a distance: the next row shows its arrow and road only
     ('    wv::fmtDist(w.next_step, v.nNum, sizeof v.nNum, &v.nUnit);\n',
      '    if (w.next_step)\n      wv::fmtDist(w.next_step, v.nNum, sizeof v.nNum, &v.nUnit);\n    else\n      v.nNum[0] = 0, v.nUnit = "";  // AA: no step length\n',

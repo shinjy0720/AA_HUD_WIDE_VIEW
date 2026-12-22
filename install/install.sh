@@ -46,6 +46,21 @@ say(){ echo "aa-hud: $*"; }
 die(){ echo "aa-hud: ERROR: $*" >&2; exit 1; }
 stop_aad(){ if pidin 2>/dev/null | grep nbt-aad >/dev/null 2>&1; then slay -f nbt-aad >/dev/null 2>&1; sleep 1; fi; }
 
+# 1.0.18: the running clusterhud service is the old one until it ends (CarPlay's installer stops it the same way: its pid file, /bin/cat
+# with the service preloaded; SIGTERM makes it clear the screen and exit). The next Android Auto / CarPlay session starts the new one.
+chs_stop(){
+  pf=$R0/dev/shmem/clusterhud-pid; [ -f "$pf" ] || return 0
+  sp=; read -r sp < "$pf" || :
+  case "$sp" in ''|0*|*[!0-9]*) return 0;; esac
+  kill -0 "$sp" 2>/dev/null || return 0
+  if [ -r "/proc/$sp/exefile" ]; then se=; read -r se < "/proc/$sp/exefile" || :; [ "$se" = /bin/cat ] || return 0; fi
+  kill "$sp" 2>/dev/null; k=0
+  while [ $k -lt 5 ] && kill -0 "$sp" 2>/dev/null; do sleep 1; k=$((k+1)); done
+  if kill -0 "$sp" 2>/dev/null; then say "참고: 돌고 있는 HUD 서비스를 멈추지 못했습니다. 재부팅하면 새 것으로 바뀝니다."
+  else say "돌고 있던 HUD 서비스를 멈췄습니다(다음 연결 때 새 것으로 시작)."; fi
+  return 0
+}
+
 # ---- read-only partitions (hand install: /opt/aa) -------------------------------------------------------------
 MP_DONE=""
 mount_of(){   # mount_of <dir>: the mount point holding <dir> (df -P line 2, last column), as AaInstallEngine/carplay-advanced.sh do
@@ -206,6 +221,7 @@ do_install(){
   cp "$S/libaahud.so" "$LIB.new" && chmod 755 "$LIB.new" && mv -f "$LIB.new" "$LIB" || die "libaahud.so 복사 실패"
   diff "$S/libaahud.so" "$LIB" >/dev/null 2>&1 || die "libaahud.so 검증 실패"
   install_service
+  chs_stop
   install_menu
   seed_settings
   install_cameras
@@ -222,6 +238,7 @@ do_install(){
 
 do_uninstall(){
   stop_aad
+  chs_stop
   for t in $(targets); do
     conf=${t#*:}
     if env_touched "$conf/nbt-aad.env"; then

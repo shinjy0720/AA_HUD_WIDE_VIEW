@@ -149,8 +149,9 @@ int rg_lower_priority(int max) {
 }
 
 /* switch debug_log in the AA menu's folder: the per-drawing lines (read once, as rghook.c) */
+static volatile int g_dbg = -1; /* read again for each session (forget), as a new mm-ipod does for CarPlay */
 int rg_debug_log(void) {
-  static volatile int on = -1;
+  int on = g_dbg;
   if (on < 0) {
     char p[160], b[4];
     const char *cfg = AAW_CFG;
@@ -162,7 +163,7 @@ int rg_debug_log(void) {
 #else
     snprintf(p, sizeof p, "%sdebug_log", cfg);
 #endif
-    on = rg_file_read(p, b, sizeof b) >= 0;
+    g_dbg = on = rg_file_read(p, b, sizeof b) >= 0;
   }
   return on;
 }
@@ -397,6 +398,7 @@ static void forget(void) { /* a new or ended session: no route, no song */
   g_np.title[0] = g_np.artist[0] = 0;
   g_np.known = 0;
   st_unlock();
+  g_dbg = -1;
 }
 static int on(void) {
   if (g_on < 0) {
@@ -427,7 +429,8 @@ int SSL_read(SSL *ssl, void *buf, int num) {
     uint16_t id = (uint16_t)((p[0] << 8) | p[1]);
     if (!g_ssl)
       g_ssl = ssl; /* AA's session runs on one SSL object: the first one data comes on */
-    if (!g_session && ssl == g_ssl && rgc_kick) { /* the session's first message: Wide View's client (the no-route picture until a route) */
+    if (ssl == g_ssl && rgc_kick) { /* every message: does nothing while the worker runs; starts it once the last session's has ended */
+      /* the session's first message: Wide View's client (the no-route picture until a route) */
       g_session = 1;
       rgc_kick();
     }
