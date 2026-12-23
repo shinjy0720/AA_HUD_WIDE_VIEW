@@ -248,6 +248,26 @@ class AaWideView(unittest.TestCase):
         self.assertEqual(self.rglog().count('HUD MAP claimed: 0'), 2)
         self.assertNotIn('8 times in a row', self.rglog())
 
+    def test_route_capture_writes_each_message(self):
+        # 1.0.20 (the user 12/23): switch route_capture: each navigation message into the log with its texts, a repeat left out
+        (self.dir / 'route_capture').write_text('1')
+        self.aa(status(1))
+        cue = fs(4, fs(1, '과속카메라 60 300m'))
+        self.aa(struct.pack('>H', 0x8006) + fs(1, step(8, '호수로') + cue))
+        self.aa(position(320, '320', 1, road='중앙로'))
+        self.aa(position(320, '320', 1, road='중앙로'))  # the same again: left out
+        self.wait(lambda n, r: r.count('AACAP 8007') == 1 and 'AACAP 8006' in r, 'the captured messages')
+        self.assertIn('"과속카메라 60 300m"', self.rglog())
+        self.assertIn('"호수로"', self.rglog())
+        self.assertEqual(self.rglog().count('AACAP 8007'), 1)
+
+    def test_no_capture_without_the_switch(self):
+        self.aa(status(1))
+        self.aa(state(step(8, '호수로')))
+        self.aa(position(320, '320', 1))
+        self.wait(lambda n, r: SHOW.search(n), 'the picture')
+        self.assertNotIn('AACAP', self.rglog())
+
 
 if __name__ == '__main__':
     unittest.main()

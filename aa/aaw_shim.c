@@ -102,7 +102,9 @@ int rg_file_write(const char *path, const char *text) {
 void rg_file_unlink(const char *path) { unlink(path); }
 long rg_fd_read(int fd, void *buf, unsigned n) { return read(fd, buf, n); }
 
-/* the log (rghook.log's lines: "chs: ..." from rgchs.c, "wide view: ..." from rgwide.cpp), started again past 64 KB */
+int aaw_capture_on(void);
+/* the log (rghook.log's lines: "chs: ..." from rgchs.c, "wide view: ..." from rgwide.cpp), started again past 64 KB
+   (1.0.20: past 900 KB while the route capture is on, so the app's log section, 1 MB, holds a drive's worth) */
 void rg_log_line(const char *s) {
   char b[320];
   int n = snprintf(b, sizeof b, "%s\n", s);
@@ -120,7 +122,7 @@ void rg_log_line(const char *s) {
   if (fd < 0)
     return;
   long end = lseek(fd, 0, 2);
-  if (end > AAW_LOG_CAP) {
+  if (end > (aaw_capture_on() ? 900L * 1024L : (long)AAW_LOG_CAP)) {
     close(fd);
     fd = open(path, O_WRONLY_CREAT_TRUNC, 0644);
     if (fd < 0)
@@ -166,6 +168,104 @@ int rg_debug_log(void) {
     g_dbg = on = rg_file_read(p, b, sizeof b) >= 0;
   }
   return on;
+}
+
+/* 1.0.20 (the user 12/23: a rival's HUD shows speed cameras "from TMAP / KakaoNavi / Naver Map" — do the apps send them in AA's
+   navigation messages?): switch route_capture (or debug_log) in the AA menu's folder writes each navigation message (0x8001..0x801f)
+   into the log as "AACAP <id> <hex, up to 400 bytes> | <its texts>", among Wide View's "camera up / gone" lines; a message the
+   same as the last one of its id is left out. Read once a session (forget). */
+static volatile int g_cap = -1;
+int aaw_capture_on(void) {
+  int on = g_cap;
+  if (on < 0) {
+    char p[160], b[4];
+    const char *cfg = AAW_CFG;
+#ifdef AAW_HOST
+    extern char *getenv(const char *);
+    if (getenv("RGHOOK_CFG"))
+      cfg = getenv("RGHOOK_CFG");
+    snprintf(p, sizeof p, "%s/route_capture", cfg);
+#else
+    snprintf(p, sizeof p, "%sroute_capture", cfg);
+#endif
+    g_cap = on = rg_file_read(p, b, sizeof b) >= 0 || rg_debug_log();
+  }
+  return on;
+}
+static int aaw_is_text(const uint8_t *b, unsigned long n) {
+  if (!n)
+    return 0;
+  for (unsigned long i = 0; i < n; i++)
+    if (b[i] < 0x20 || b[i] == 0x7f)
+      return 0;
+  return 1;
+}
+/* the texts of a protobuf message into o from k (cap c): each length-delimited field that is all text, else walked as a message */
+static int aaw_texts(const uint8_t *b, unsigned long n, char *o, int k, int c, int depth) {
+  unsigned long i = 0;
+  while (i < n && k < c - 8) {
+    uint64_t key = 0, v = 0;
+    int sh = 0;
+    while (i < n && sh < 64) { uint8_t x = b[i++]; key |= (uint64_t)(x & 0x7f) << sh; sh += 7; if (!(x & 0x80)) break; }
+    unsigned w = (unsigned)(key & 7);
+    if (w == 0) {
+      while (i < n && (b[i++] & 0x80))
+        ;
+    } else if (w == 1) {
+      i += 8;
+    } else if (w == 5) {
+      i += 4;
+    } else if (w == 2) {
+      sh = 0;
+      while (i < n && sh < 64) { uint8_t x = b[i++]; v |= (uint64_t)(x & 0x7f) << sh; sh += 7; if (!(x & 0x80)) break; }
+      if (v > n - i)
+        return k;  /* not a message (or cut): stop here */
+      const uint8_t *d = b + i;
+      if (aaw_is_text(d, (unsigned long)v)) {
+        o[k++] = ' ', o[k++] = '"';
+        for (unsigned long q = 0; q < v && k < c - 4; q++)
+          o[k++] = d[q] == '"' ? '\'' : (char)d[q];
+        o[k++] = '"';
+      } else if (depth < 6)
+        k = aaw_texts(d, (unsigned long)v, o, k, c, depth + 1);
+      i += (unsigned long)v;
+    } else
+      return k;  /* groups / bad wire type: not a message */
+  }
+  return k;
+}
+static void aaw_capture(uint16_t id, const uint8_t *b, unsigned long n) {
+  static uint32_t last[32];
+  if (id < 0x8001 || id > 0x801f || !aaw_capture_on())
+    return;
+  uint32_t h = 2166136261u;  /* FNV-1a of the body: the same message again is left out */
+  for (unsigned long i = 0; i < n; i++)
+    h = (h ^ b[i]) * 16777619u;
+  if (last[id & 31] == h)
+    return;
+  last[id & 31] = h;
+  static char o[1400];
+  int k = snprintf(o, sizeof o, "AACAP %04x ", id);  /* in the log among the camera lines: their order is the time */
+  static const char hx[] = "0123456789abcdef";
+  for (unsigned long i = 0; i < n && i < 400 && k < (int)sizeof o - 4; i++)
+    o[k++] = hx[b[i] >> 4], o[k++] = hx[b[i] & 15];
+  if (n > 400)
+    k += snprintf(o + k, sizeof o - k, "..(%lu)", n);
+  /* its texts: the protobuf's length-delimited fields that are all text (printable, UTF-8 whole), nested messages walked */
+  k += snprintf(o + k, sizeof o - k, " |");
+  k = aaw_texts(b, n, o, k, (int)sizeof o, 0);
+  o[k < (int)sizeof o - 1 ? k : (int)sizeof o - 1] = 0;
+  /* rg_log_line keeps 320 bytes a line: write in pieces of one line each */
+  char piece[300];
+  int len = k < (int)sizeof o - 1 ? k : (int)sizeof o - 1, at = 0, part = 0;
+  while (at < len) {
+    int m = len - at > 260 ? 260 : len - at;
+    int w = snprintf(piece, sizeof piece, "%s", part ? "AACAP+ " : "");
+    memcpy(piece + w, o + at, (unsigned long)m);
+    piece[w + m] = 0;
+    rg_log_line(piece);
+    at += m, part++;
+  }
 }
 
 /* ---- rg_view / rg_wide from the AA state -------------------------------------------------------------------------------------- */
@@ -399,6 +499,7 @@ static void forget(void) { /* a new or ended session: no route, no song */
   g_np.known = 0;
   st_unlock();
   g_dbg = -1;
+  g_cap = -1;
 }
 static int on(void) {
   if (g_on < 0) {
@@ -434,6 +535,8 @@ int SSL_read(SSL *ssl, void *buf, int num) {
       g_session = 1;
       rgc_kick();
     }
+    if (ssl == g_ssl)
+      aaw_capture(id, p + 2, (unsigned long)ret - 2);  /* 1.0.20 */
     if (nav_looks(id, p + 2, (unsigned long)ret - 2)) {
       g_ssl = ssl;
       st_lock();
