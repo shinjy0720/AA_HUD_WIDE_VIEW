@@ -192,6 +192,48 @@ int aaw_capture_on(void) {
   }
   return on;
 }
+static int aaw_is_text(const uint8_t *b, unsigned long n) {
+  if (!n)
+    return 0;
+  for (unsigned long i = 0; i < n; i++)
+    if (b[i] < 0x20 || b[i] == 0x7f)
+      return 0;
+  return 1;
+}
+/* the texts of a protobuf message into o from k (cap c): each length-delimited field that is all text, else walked as a message */
+static int aaw_texts(const uint8_t *b, unsigned long n, char *o, int k, int c, int depth) {
+  unsigned long i = 0;
+  while (i < n && k < c - 8) {
+    uint64_t key = 0, v = 0;
+    int sh = 0;
+    while (i < n && sh < 64) { uint8_t x = b[i++]; key |= (uint64_t)(x & 0x7f) << sh; sh += 7; if (!(x & 0x80)) break; }
+    unsigned w = (unsigned)(key & 7);
+    if (w == 0) {
+      while (i < n && (b[i++] & 0x80))
+        ;
+    } else if (w == 1) {
+      i += 8;
+    } else if (w == 5) {
+      i += 4;
+    } else if (w == 2) {
+      sh = 0;
+      while (i < n && sh < 64) { uint8_t x = b[i++]; v |= (uint64_t)(x & 0x7f) << sh; sh += 7; if (!(x & 0x80)) break; }
+      if (v > n - i)
+        return k;  /* not a message (or cut): stop here */
+      const uint8_t *d = b + i;
+      if (aaw_is_text(d, (unsigned long)v)) {
+        o[k++] = ' ', o[k++] = '"';
+        for (unsigned long q = 0; q < v && k < c - 4; q++)
+          o[k++] = d[q] == '"' ? '\'' : (char)d[q];
+        o[k++] = '"';
+      } else if (depth < 6)
+        k = aaw_texts(d, (unsigned long)v, o, k, c, depth + 1);
+      i += (unsigned long)v;
+    } else
+      return k;  /* groups / bad wire type: not a message */
+  }
+  return k;
+}
 static void aaw_capture(uint16_t id, const uint8_t *b, unsigned long n) {
   static uint32_t last[32];
   if (id < 0x8001 || id > 0x801f || !aaw_capture_on())
@@ -209,20 +251,9 @@ static void aaw_capture(uint16_t id, const uint8_t *b, unsigned long n) {
     o[k++] = hx[b[i] >> 4], o[k++] = hx[b[i] & 15];
   if (n > 400)
     k += snprintf(o + k, sizeof o - k, "..(%lu)", n);
-  /* its texts: runs of printable bytes (UTF-8 kept whole), 3 or longer */
+  /* its texts: the protobuf's length-delimited fields that are all text (printable, UTF-8 whole), nested messages walked */
   k += snprintf(o + k, sizeof o - k, " |");
-  for (unsigned long i = 0; i < n && k < (int)sizeof o - 8;) {
-    unsigned long j = i;
-    while (j < n && (b[j] >= 0x20 && b[j] != 0x7f))
-      j++;
-    if (j - i >= 3) {
-      o[k++] = ' ', o[k++] = '"';
-      for (unsigned long q = i; q < j && k < (int)sizeof o - 4; q++)
-        o[k++] = b[q] == '"' ? '\'' : (char)b[q];
-      o[k++] = '"';
-    }
-    i = j + 1;
-  }
+  k = aaw_texts(b, n, o, k, (int)sizeof o, 0);
   o[k < (int)sizeof o - 1 ? k : (int)sizeof o - 1] = 0;
   /* rg_log_line keeps 320 bytes a line: write in pieces of one line each */
   char piece[300];
