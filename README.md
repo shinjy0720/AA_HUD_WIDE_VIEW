@@ -6,7 +6,7 @@ Android Auto 길안내를 **[CP Wide View](https://github.com/shinjy0720/Carplay
 MINI Custom App Installer 앱의 NBT **Android Auto HUD** 탭에서 기존 AA HUD(nbt-aahud) 대신 고를 수 있는 릴리스 소스입니다
 (같은 설치 경로, 같은 iDrive 메뉴 이름 **AA HUD 고급설정** — 둘 중 하나만 설치됩니다).
 
-- **지금 버전: 1.0.25** (바탕 CP Wide View `v1.0.29`) · 릴리스 이름 `AA Wide View V<버전>`, 태그 `aawide-V<버전>`
+- **지금 버전: 1.0.26** (바탕 CP Wide View `v1.0.30`) · 릴리스 이름 `AA Wide View V<버전>`, 태그 `aawide-V<버전>`
 - 필요: NBT Evo + [NBT-AAD](https://github.com/Sq00ky/Supra-iDrive6-Android-Auto)(앱의 Android Auto 탭으로 먼저 설치) + HUD
 
 ## 무엇이 들어 있나
@@ -22,7 +22,7 @@ MINI Custom App Installer 앱의 NBT **Android Auto HUD** 탭에서 기존 AA HU
 
 ## 어떻게 만드나
 
-1. CarPlay HUD Wide View 를 고정 태그(`release.yml` 의 `WIDEVIEW_REF`, 지금 `v1.0.29`)로 받아 그 레포의 `v2/build20.py` 로 빌드
+1. CarPlay HUD Wide View 를 고정 태그(`release.yml` 의 `WIDEVIEW_REF`, 지금 `v1.0.30`)로 받아 그 레포의 `v2/build20.py` 로 빌드
    (st1ng nbtevo-carplay-advanced 2.0.0-beta.13 + clusterhud 9f25a77 + Wide View 패치).
 2. `build/build-aa.sh` 가 그 빌드 트리로 AA 사본을 만듭니다.
    - CarPlay 경로·이름을 모두 바꿈(`rw/carplaymenu`→`rw/aahudmenu`, `Plugins/CarPlayMenu`→`Plugins/AaHudMenu`, `/dev/shmem/carplaymenu`→`/dev/shmem/aahud` …) 후 남은 게 없는지 검사.
@@ -37,7 +37,7 @@ MINI Custom App Installer 앱의 NBT **Android Auto HUD** 탭에서 기존 AA HU
 로컬 빌드:
 
 ```sh
-git clone --branch v1.0.29 https://github.com/shinjy0720/carplay-hud-wide-view wv
+git clone --branch v1.0.30 https://github.com/shinjy0720/carplay-hud-wide-view wv
 (cd wv && tools/fetch_fonts.sh)
 LLVM_ANY=1 python3 wv/v2/build20.py out/wv 1.0.25 wv/tools/adas/data/cameras.bin
 LLVM_ANY=1 KEEP_WORK=1 build/build-aa.sh out/wv/work20/nbtevo-carplay-advanced out/wv/work20/clusterhud out/aa
