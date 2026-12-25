@@ -6,8 +6,21 @@ Android Auto 길안내를 **[CP Wide View](https://github.com/shinjy0720/Carplay
 MINI Custom App Installer 앱의 NBT **Android Auto HUD** 탭에서 기존 AA HUD(nbt-aahud) 대신 고를 수 있는 릴리스 소스입니다
 (같은 설치 경로, 같은 iDrive 메뉴 이름 **AA HUD 고급설정** — 둘 중 하나만 설치됩니다).
 
-- **지금 버전: 1.1.0** (바탕 CP Wide View `v1.1.0`) · 릴리스 이름 `AA Wide View V<버전>`, 태그 `aawide-V<버전>`
+- **지금 버전: 1.1.1** (바탕 CP Wide View `v1.1.1`) · 릴리스 이름 `AA Wide View V<버전>`, 태그 `aawide-V<버전>`
 - 필요: NBT Evo + [NBT-AAD](https://github.com/Sq00ky/Supra-iDrive6-Android-Auto)(앱의 Android Auto 탭으로 먼저 설치) + HUD
+
+## 보여 주는 것
+
+CP Wide View 와 같은 그림입니다(메뉴도 CP 메뉴에서 만들어 같은 줄이 생깁니다). 상황별 그림은 CP 레포의 시뮬레이터에서 찍은 것 그대로:
+
+- 화살표 글로우(남은 거리별 색: 파랑 → 연두 → 주황 → 진주황 → 빨강), 기본 켜짐. 메뉴 '화살표 글로우' 끄면 기본 화살표 + 턴 직전 초록 깜빡임
+- 구간단속: 위쪽 전체에 큰 표지·구간 평균·남은 구간, 차선은 다음 턴 줄 자리
+- 과속카메라(차로 3개 이하면 크게), 차로 8개까지, 긴 방면 이름 16 px 흐름
+- 안심주행(경로 없음): 가운데 비우기·곡·차 그림, 카메라·구간 크게, 계절 테마
+
+![상황별 그림](https://raw.githubusercontent.com/shinjy0720/Carplay-Hud-Wide-View/main/docs/images/wideview-0.2-situations.png)
+
+AA 앱은 차로 안내를 보내지 않아 AA 에서는 차선 그림이 나오지 않습니다(화면 읽기는 나중에).
 
 ## 무엇이 들어 있나
 
@@ -22,7 +35,7 @@ MINI Custom App Installer 앱의 NBT **Android Auto HUD** 탭에서 기존 AA HU
 
 ## 어떻게 만드나
 
-1. CarPlay HUD Wide View 를 고정 태그(`release.yml` 의 `WIDEVIEW_REF`, 지금 `v1.1.0`)로 받아 그 레포의 `v2/build20.py` 로 빌드
+1. CarPlay HUD Wide View 를 고정 태그(`release.yml` 의 `WIDEVIEW_REF`, 지금 `v1.1.1`)로 받아 그 레포의 `v2/build20.py` 로 빌드
    (st1ng nbtevo-carplay-advanced 2.0.0-beta.13 + clusterhud 9f25a77 + Wide View 패치).
 2. `build/build-aa.sh` 가 그 빌드 트리로 AA 사본을 만듭니다.
    - CarPlay 경로·이름을 모두 바꿈(`rw/carplaymenu`→`rw/aahudmenu`, `Plugins/CarPlayMenu`→`Plugins/AaHudMenu`, `/dev/shmem/carplaymenu`→`/dev/shmem/aahud` …) 후 남은 게 없는지 검사.
@@ -37,9 +50,9 @@ MINI Custom App Installer 앱의 NBT **Android Auto HUD** 탭에서 기존 AA HU
 로컬 빌드:
 
 ```sh
-git clone --branch v1.1.0 https://github.com/shinjy0720/carplay-hud-wide-view wv
+git clone --branch v1.1.1 https://github.com/shinjy0720/carplay-hud-wide-view wv
 (cd wv && tools/fetch_fonts.sh)
-LLVM_ANY=1 python3 wv/v2/build20.py out/wv 1.0.25 wv/tools/adas/data/cameras.bin
+LLVM_ANY=1 python3 wv/v2/build20.py out/wv 1.1.1 wv/tools/adas/data/cameras.bin
 LLVM_ANY=1 KEEP_WORK=1 build/build-aa.sh out/wv/work20/nbtevo-carplay-advanced out/wv/work20/clusterhud out/aa
 AAWORK=out/aa/work CLUSTERHUD_SRC=out/wv/work20/clusterhud python3 tests/test_e2e_aa.py
 ```
