@@ -6,8 +6,21 @@ The Android Auto edition of [CP Wide View](https://github.com/shinjy0720/Carplay
 It is a release source in the MINI Custom App Installer app's NBT **Android Auto HUD** tab, chosen instead of the older AA HUD (nbt-aahud)
 (same install path, same iDrive menu name **AA HUD advanced settings** — only one of the two is installed).
 
-- **Current version: 1.0.21** (based on CP Wide View `v1.0.21`) · release name `AA Wide View V<version>`, tag `aawide-V<version>`
+- **Current version: 1.1.1** (based on CP Wide View `v1.1.1`) · release name `AA Wide View V<version>`, tag `aawide-V<version>`
 - Needs: NBT Evo + [NBT-AAD](https://github.com/Sq00ky/Supra-iDrive6-Android-Auto) (installed first from the app's Android Auto tab) + a HUD
+
+## What it shows
+
+The same picture as CP Wide View (its menu is made from CP's, so the same rows appear). Every situation, shot in the CP simulator:
+
+- Arrow glow by the distance left (blue → yellow-green → amber → orange → red), on by default; off gives the plain arrow and the green blink before the turn
+- Average-speed zones over the whole top, the lanes in the next-turn row
+- Speed cameras (larger with 3 lanes or fewer), up to 8 lanes, long names sliding at 16 px
+- No route: cleared centre, song or car, larger cameras and zones, seasonal themes
+
+![Every situation](https://raw.githubusercontent.com/shinjy0720/Carplay-Hud-Wide-View/main/docs/images/wideview-0.2-situations.png)
+
+Android Auto apps send no lane guidance, so no lanes are drawn with AA (screen reading comes later).
 
 ## What is inside
 
@@ -22,7 +35,7 @@ It is a release source in the MINI Custom App Installer app's NBT **Android Auto
 
 ## How it is built
 
-1. CP Wide View is checked out at a fixed tag (`WIDEVIEW_REF` in `release.yml`, now `v1.0.21`) and built with its `v2/build20.py`
+1. CP Wide View is checked out at a fixed tag (`WIDEVIEW_REF` in `release.yml`, now `v1.1.1`) and built with its `v2/build20.py`
    (st1ng nbtevo-carplay-advanced 2.0.0-beta.13 + clusterhud + the Wide View patches).
 2. `build/build-aa.sh` makes an Android Auto copy of that build tree.
    - Every CarPlay path and name is renamed (`rw/carplaymenu` → `rw/aahudmenu`, `Plugins/CarPlayMenu` → `Plugins/AaHudMenu`, `/dev/shmem/carplaymenu` → `/dev/shmem/aahud` …) and checked that none is left.
@@ -37,9 +50,9 @@ Changing `VERSION` on main makes a release (a manual run also works). When CP Wi
 Local build:
 
 ```sh
-git clone --branch v1.0.21 https://github.com/shinjy0720/carplay-hud-wide-view wv
+git clone --branch v1.1.1 https://github.com/shinjy0720/carplay-hud-wide-view wv
 (cd wv && tools/fetch_fonts.sh)
-LLVM_ANY=1 python3 wv/v2/build20.py out/wv 1.0.21 wv/tools/adas/data/cameras.bin
+LLVM_ANY=1 python3 wv/v2/build20.py out/wv 1.1.1 wv/tools/adas/data/cameras.bin
 LLVM_ANY=1 KEEP_WORK=1 build/build-aa.sh out/wv/work20/nbtevo-carplay-advanced out/wv/work20/clusterhud out/aa
 AAWORK=out/aa/work CLUSTERHUD_SRC=out/wv/work20/clusterhud python3 tests/test_e2e_aa.py
 ```
