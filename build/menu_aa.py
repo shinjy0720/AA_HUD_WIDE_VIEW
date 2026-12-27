@@ -55,6 +55,8 @@ with zipfile.ZipFile(buf, 'w') as z:
                     done = True
             if not done:
                 lines.insert(1, '1=' + NAME_KO)
+            # 1.2.0: row 345 (switch screen_probe) records every Android Auto screen picture the reader takes (aa/aa_screen.c), no restart
+            lines = ['345=AA 화면 전체 녹화 (로그용)' if l.startswith('345=') else l for l in lines]
             if AAUSB:
                 lines = [l for l in lines if not l.startswith('360=')]
                 lines.insert(1, '360=Android Auto USB 업데이트')

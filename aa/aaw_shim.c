@@ -47,6 +47,7 @@ extern int usleep(unsigned);
 /* rgchs.c (the AA copy): start the clusterhud client once / end it with the session (build-aa.sh adds rgc_session_end) */
 extern void rgc_kick(void) __attribute__((weak));
 extern void rgc_session_end(void) __attribute__((weak));
+extern void aas_session(int on) __attribute__((weak)); /* aa_screen.c (1.2.0): the Android Auto screen reader */
 
 /* ---- the AA state, under one lock (SSL_read runs on nbt-aad's thread, rg_view_get on the client's worker) ------------------------- */
 static aa_nav_t g_nav;
@@ -535,6 +536,8 @@ int SSL_read(SSL *ssl, void *buf, int num) {
       g_session = 1;
       rgc_kick();
     }
+    if (ssl == g_ssl && aas_session)
+      aas_session(1);
     if (ssl == g_ssl)
       aaw_capture(id, p + 2, (unsigned long)ret - 2);  /* 1.0.20 */
     if (nav_looks(id, p + 2, (unsigned long)ret - 2)) {
@@ -565,6 +568,8 @@ void SSL_free(SSL *ssl) {
   if (ssl && on() && ssl == g_ssl) { /* the session is over (phone out, AA stopped): the picture down, the HUD free */
     g_ssl = 0;
     forget();
+    if (aas_session)
+      aas_session(0);
     if (g_session && rgc_session_end)
       rgc_session_end();
     g_session = 0;

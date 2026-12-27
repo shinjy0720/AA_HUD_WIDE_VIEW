@@ -1,0 +1,344 @@
+/* aa_screen.c - AA HUD Wide View 1.2.0: the speed camera warning the navigation app draws on Android Auto's screen, read from the
+ * centre display, as CarPlay HUD Wide View reads it from CarPlay's (v2/screencam.h, the same finder).
+ *
+ * Android Auto's video goes to nbt-aad (not to Connectivity as CarPlay's): the phone sends a keyframe only when the picture's focus
+ * comes back, so it cannot be decoded a picture a second the way CarPlay's keyframes are. Instead the composed display 0 is read back
+ * (QNX libscreen, screen_read_display: the picture the driver sees, iDrive and Android Auto together), once a second while an Android
+ * Auto session runs, in a thread of its own at a low priority:
+ *   BGRA (display 0, 1280 x 480 on the unit) -> full-range BT.601 I420 -> sc_find -> /dev/shmem/aahud-screencam
+ *   ("scam1 <seq> <ms> <n> [<limit> <dist> <x> <y> <w> <err> <kind> <avg>]...", the line rgwide.cpp's fillScreenCam reads)
+ * libscreen's property ids are QNX 6.5.0 SP1's (the unit's: e.g. STRIDE 44, SIZE 40), looked up at run time with dlopen.
+ *
+ * Pictures for working out Android Auto's warnings, lanes and next turn (the readers are CarPlay's so far), into
+ * /dev/shmem/aahud-screen.yuv (24 MB, then from the start again; the installer app's log fetch takes it): each picture a 32-byte line
+ * "AAS1 <w> <h> <ms> <why>" (spaces to 31, then '\n') and its I420 bytes. Kept: the 2 pictures before a warning read, those while it
+ * shows and 2 after; a picture with much red that gives no warning (an unread warning), at most one in 3 s; one every 30 s. Switch
+ * screen_probe (AA menu folder): every picture.
+ *
+ * Off: switch scam_off. Log lines "scam: ..." in the AA log (rg_log_line).
+ */
+#include "aa_to_rg.h" /* -> aa_nav.h: stdint, memcpy / memset; snprintf */
+#include "screencam.h"
+
+extern void *dlsym(void *, const char *);
+extern void *dlopen(const char *, int);
+extern int open(const char *, int, ...);
+extern long write(int, const void *, unsigned long);
+extern int close(int);
+extern int chmod(const char *, unsigned);
+extern int usleep(unsigned);
+extern void *malloc(unsigned long);
+extern int pthread_create(int *, const void *, void *(*)(void *), void *);
+struct aas_ts { long sec, nsec; };
+extern int clock_gettime(int, struct aas_ts *);
+extern int rg_file_read(const char *path, char *buf, unsigned cap);
+extern void rg_log_line(const char *s);
+extern int rg_lower_priority(int max);
+
+#ifndef AAS_CFG
+#define AAS_CFG "/var/opt/hmi/data/rw/aahudmenu/"
+#endif
+#define AAS_RESULT "/dev/shmem/aahud-screencam"
+#define AAS_REC "/dev/shmem/aahud-screen.yuv"
+#define AAS_REC_CAP (24u << 20)
+#define AAS_RING 2
+
+/* ---- libscreen (QNX 6.5.0 SP1) ------------------------------------------------------------------------------------------------- */
+enum {
+  S_DISPLAY_MANAGER_CONTEXT = 1 << 3,
+  S_PROP_BUFFER_PIXELS = 5, S_PROP_FORMAT = 14, S_PROP_POINTER = 34, S_PROP_RENDER_BUFFERS = 37, S_PROP_SIZE = 40,
+  S_PROP_STRIDE = 44, S_PROP_USAGE = 48, S_PROP_DISPLAY_COUNT = 59, S_PROP_DISPLAYS = 60,
+  S_FORMAT_RGBA8888 = 8, S_FORMAT_RGBX8888 = 9, S_USAGE_READ = 1 << 1, S_USAGE_HW_NATIVE = 1 << 3
+};
+static struct {
+  int (*create_context)(void **, int);
+  int (*ctx_iv)(void *, int, int *);
+  int (*ctx_pv)(void *, int, void **);
+  int (*disp_iv)(void *, int, int *);
+  int (*create_pixmap)(void **, void *);
+  int (*pix_set_iv)(void *, int, const int *);
+  int (*create_pixmap_buffer)(void *);
+  int (*pix_pv)(void *, int, void **);
+  int (*read_display)(void *, void *, int, const int *, int);
+  int (*buf_pv)(void *, int, void **);
+  int (*buf_iv)(void *, int, int *);
+} S;
+static void *g_ctx, *g_disp, *g_buf;
+static int g_w, g_h, g_stride;
+
+static int scr_load(void) {
+  const char *libs[2] = { "libscreen.so.1", "libscreen.so" };
+  void *h = 0;
+  for (int i = 0; i < 2 && !h; i++)
+    h = dlopen(libs[i], 2);
+  if (!h)
+    return 0;
+  S.create_context = (int (*)(void **, int))dlsym(h, "screen_create_context");
+  S.ctx_iv = (int (*)(void *, int, int *))dlsym(h, "screen_get_context_property_iv");
+  S.ctx_pv = (int (*)(void *, int, void **))dlsym(h, "screen_get_context_property_pv");
+  S.disp_iv = (int (*)(void *, int, int *))dlsym(h, "screen_get_display_property_iv");
+  S.create_pixmap = (int (*)(void **, void *))dlsym(h, "screen_create_pixmap");
+  S.pix_set_iv = (int (*)(void *, int, const int *))dlsym(h, "screen_set_pixmap_property_iv");
+  S.create_pixmap_buffer = (int (*)(void *))dlsym(h, "screen_create_pixmap_buffer");
+  S.pix_pv = (int (*)(void *, int, void **))dlsym(h, "screen_get_pixmap_property_pv");
+  S.read_display = (int (*)(void *, void *, int, const int *, int))dlsym(h, "screen_read_display");
+  S.buf_pv = (int (*)(void *, int, void **))dlsym(h, "screen_get_buffer_property_pv");
+  S.buf_iv = (int (*)(void *, int, int *))dlsym(h, "screen_get_buffer_property_iv");
+  return S.create_context && S.ctx_iv && S.ctx_pv && S.disp_iv && S.create_pixmap && S.pix_set_iv && S.create_pixmap_buffer && S.pix_pv &&
+         S.read_display && S.buf_pv && S.buf_iv;
+}
+
+/* the context, display 0 and one readback pixmap the display's size: 0 when any step fails (the log says which) */
+static int scr_open(char *why, unsigned cap) {
+  void *disps[4] = { 0 };
+  int n = 0, size[2] = { 0, 0 }, fmt = S_FORMAT_RGBA8888, use = S_USAGE_READ | S_USAGE_HW_NATIVE, bsize[2] = { 0, 0 }, bfmt = 0;
+  void *pix = 0;
+  if (S.create_context(&g_ctx, S_DISPLAY_MANAGER_CONTEXT) != 0) { snprintf(why, cap, "context"); return 0; }
+  if (S.ctx_iv(g_ctx, S_PROP_DISPLAY_COUNT, &n) != 0 || n < 1) { snprintf(why, cap, "display count %d", n); return 0; }
+  if (n > 4)
+    n = 4;
+  if (S.ctx_pv(g_ctx, S_PROP_DISPLAYS, disps) != 0 || !disps[0]) { snprintf(why, cap, "displays"); return 0; }
+  g_disp = disps[0];
+  if (S.disp_iv(g_disp, S_PROP_SIZE, size) != 0 || size[0] < 64 || size[1] < 64 || size[0] > SC_MAXW || size[1] > SC_MAXH) {
+    snprintf(why, cap, "display size %dx%d", size[0], size[1]);
+    return 0;
+  }
+  if (S.create_pixmap(&pix, g_ctx) != 0 || S.pix_set_iv(pix, S_PROP_FORMAT, &fmt) != 0 || S.pix_set_iv(pix, S_PROP_USAGE, &use) != 0 ||
+      S.pix_set_iv(pix, S_PROP_BUFFER_PIXELS, size) != 0 || S.create_pixmap_buffer(pix) != 0 ||
+      S.pix_pv(pix, S_PROP_RENDER_BUFFERS, &g_buf) != 0 || !g_buf) {
+    snprintf(why, cap, "pixmap");
+    return 0;
+  }
+  if (S.buf_iv(g_buf, S_PROP_STRIDE, &g_stride) != 0 || S.buf_iv(g_buf, S_PROP_FORMAT, &bfmt) != 0 ||
+      S.buf_iv(g_buf, S_PROP_BUFFER_PIXELS, bsize) != 0 || bsize[0] != size[0] || bsize[1] != size[1] || g_stride < size[0] * 4 ||
+      (bfmt != S_FORMAT_RGBA8888 && bfmt != S_FORMAT_RGBX8888)) {
+    snprintf(why, cap, "buffer %dx%d stride %d format %d", bsize[0], bsize[1], g_stride, bfmt);
+    return 0;
+  }
+  g_w = size[0] & ~1;
+  g_h = size[1] & ~1;
+  return 1;
+}
+
+/* ---- the picture ---------------------------------------------------------------------------------------------------------------- */
+static sc_u8 *g_y, *g_u, *g_v;  /* the current picture, I420 full range */
+static sc_u8 *g_ring[AAS_RING]; /* the last pictures with no warning (I420, g_w x g_h) */
+static unsigned g_ringMs[AAS_RING], g_ringN, g_ringH;
+static struct sc_work *g_work;
+
+/* BGRA (memory order B, G, R, A) -> I420, full-range BT.601 (as the iPhone's and Android's video): chroma from the 2 x 2 average */
+static void to_i420(const sc_u8 *src) {
+  const int w = g_w, h = g_h, cw = w >> 1;
+  for (int y = 0; y < h; y += 2) {
+    const sc_u8 *r0 = src + (long)y * g_stride, *r1 = r0 + g_stride;
+    sc_u8 *y0 = g_y + (long)y * w, *y1 = y0 + w, *u = g_u + (long)(y >> 1) * cw, *v = g_v + (long)(y >> 1) * cw;
+    for (int x = 0; x < w; x += 2) {
+      int sr = 0, sg = 0, sb = 0;
+      const sc_u8 *p[4] = { r0 + x * 4, r0 + x * 4 + 4, r1 + x * 4, r1 + x * 4 + 4 };
+      sc_u8 *q[4] = { y0 + x, y0 + x + 1, y1 + x, y1 + x + 1 };
+      for (int k = 0; k < 4; k++) {
+        int b = p[k][0], g = p[k][1], r = p[k][2];
+        *q[k] = (sc_u8)((77 * r + 150 * g + 29 * b + 128) >> 8);
+        sr += r, sg += g, sb += b;
+      }
+      int cb = 128 + ((-43 * sr - 85 * sg + 128 * sb + 512) >> 10), cr = 128 + ((128 * sr - 107 * sg - 21 * sb + 512) >> 10);
+      u[x >> 1] = (sc_u8)(cb < 0 ? 0 : cb > 255 ? 255 : cb);
+      v[x >> 1] = (sc_u8)(cr < 0 ? 0 : cr > 255 ? 255 : cr);
+    }
+  }
+}
+
+/* red (the warning's colour in every app so far: Cr >= 190, Cb <= 135, as sc_find's mask) chroma pixels, counted to 1000 */
+static int red_count(void) {
+  const int n = (g_w >> 1) * (g_h >> 1);
+  int c = 0;
+  for (int i = 0; i < n && c < 1000; i += 2)
+    c += g_v[i] >= 190 && g_u[i] <= 135;
+  return c;
+}
+
+static unsigned now_ms(void) {
+  struct aas_ts t;
+  if (clock_gettime(2 /* CLOCK_MONOTONIC on QNX */, &t))
+    return 0;
+  return (unsigned)t.sec * 1000u + ((unsigned)t.nsec >> 20);  /* ~ms within the second: no divide (no EABI helper) */
+}
+
+static int sw_on(const char *name) {
+  char p[160], b[4];
+  snprintf(p, sizeof p, "%s%s", AAS_CFG, name);
+  return rg_file_read(p, b, sizeof b) >= 0;
+}
+
+static void put_result(const char *s) {
+  static int made;
+  int fd = open(AAS_RESULT, 0x301 /* O_WRONLY | O_CREAT | O_TRUNC */, 0666);
+  if (fd < 0)
+    return;
+  unsigned long n = 0;
+  while (s[n])
+    n++;
+  write(fd, s, n);
+  close(fd);
+  if (!made) {
+    made = 1;
+    chmod(AAS_RESULT, 0666);
+  }
+}
+
+/* ---- the recording ------------------------------------------------------------------------------------------------------------- */
+static int g_rec = -1;
+static unsigned g_recLen;
+static void rec_put(const sc_u8 *y, unsigned ms, const char *why) {
+  const unsigned pic = (unsigned)g_w * (unsigned)g_h * 3u / 2u;
+  if (g_rec >= 0 && g_recLen + pic + 32u > AAS_REC_CAP) {
+    close(g_rec);
+    g_rec = -1;
+  }
+  if (g_rec < 0) {
+    g_rec = open(AAS_REC, 0x301, 0666);
+    g_recLen = 0;
+    if (g_rec < 0)
+      return;
+    chmod(AAS_REC, 0666);
+  }
+  char hd[32];
+  int k = snprintf(hd, sizeof hd, "AAS1 %d %d %u %s", g_w, g_h, ms, why);
+  if (k < 0)
+    k = 0;
+  for (; k < 31; k++)
+    hd[k] = ' ';
+  hd[31] = '\n';
+  write(g_rec, hd, 32);
+  write(g_rec, y, pic);  /* y, u, v are one block (g_y's or a ring slot's) */
+  g_recLen += pic + 32u;
+}
+
+/* ---- the thread ---------------------------------------------------------------------------------------------------------------- */
+static volatile int g_active;  /* an Android Auto session runs (aaw_shim.c) */
+static int g_started;
+
+static void *aas_thread(void *arg) {
+  (void)arg;
+  char l[240];
+  rg_lower_priority(9);
+  if (!scr_load()) {
+    rg_log_line("scam: no libscreen: the Android Auto screen is not read");
+    return 0;
+  }
+  if (!scr_open(l, sizeof l)) {
+    char m[300];
+    snprintf(m, sizeof m, "scam: the display could not be read (%s): the Android Auto screen is not read", l);
+    rg_log_line(m);
+    return 0;
+  }
+  const unsigned size = (unsigned)g_w * (unsigned)g_h * 3u / 2u;
+  g_y = (sc_u8 *)malloc(size);
+  g_work = (struct sc_work *)malloc(sizeof(struct sc_work));
+  for (int i = 0; i < AAS_RING; i++)
+    g_ring[i] = (sc_u8 *)malloc(size);
+  if (!g_y || !g_work || !g_ring[0] || !g_ring[1]) {
+    rg_log_line("scam: no memory: the Android Auto screen is not read");
+    return 0;
+  }
+  g_u = g_y + g_w * g_h;
+  g_v = g_u + (g_w >> 1) * (g_h >> 1);
+  snprintf(l, sizeof l, "scam: Android Auto screen reader started (display %dx%d, stride %d)", g_w, g_h, g_stride);
+  rg_log_line(l);
+  unsigned seq = 0, after = 0, lastSample = 0, lastRed = 0, readSum = 0, findSum = 0, pics = 0, lastLog = now_ms();
+  int lastLimit = -1, lastDist = -1, lastKind = -1, lastAvg = -1, wasActive = 0;
+  for (;;) {
+    usleep(1000000);
+    if (!g_active || sw_on("scam_off")) {
+      if (wasActive)
+        put_result("scam1 0 0 0\n");
+      wasActive = 0;
+      after = 0;
+      g_ringN = 0;
+      continue;
+    }
+    wasActive = 1;
+    unsigned t0 = now_ms();
+    void *ptr = 0;
+    if (S.read_display(g_disp, g_buf, 0, 0, 0) != 0 || S.buf_pv(g_buf, S_PROP_POINTER, &ptr) != 0 || !ptr) {
+      rg_log_line("scam: reading the display failed");
+      usleep(4000000);
+      continue;
+    }
+    unsigned t1 = now_ms();
+    to_i420((const sc_u8 *)ptr);
+    struct sc_warn w[SC_MAXWARN];
+    int nw = sc_find(g_y, g_u, g_v, g_w, g_h, g_w, g_w >> 1, g_work, w, 9000);
+    unsigned t2 = now_ms();
+    seq++, pics++;
+    readSum += t1 - t0, findSum += t2 - t1;
+    char b[512];
+    int k = snprintf(b, sizeof b, "scam1 %u %u %d", seq, t2, nw);
+    for (int i = 0; i < nw && k > 0 && k < (int)sizeof b - 100; i++)
+      k += snprintf(b + k, sizeof b - k, " %d %d %d %d %d %d %d %d", w[i].limit, w[i].dist, w[i].x, w[i].y, w[i].w, w[i].err, w[i].kind,
+                    w[i].avg);
+    if (k > 0 && k < (int)sizeof b - 1)
+      snprintf(b + k, sizeof b - k, "\n");
+    put_result(b);
+    int lim = nw ? w[0].limit : -1, dist = nw ? w[0].dist : -1, kind = nw ? w[0].kind : -1, avg = nw ? w[0].avg : -1;
+    if (lim != lastLimit || (nw && (dist != lastDist || kind != lastKind || avg != lastAvg))) {
+      if (nw)
+        snprintf(l, sizeof l, "scam: warning %d km/h %d m kind %d avg %d at %d,%d w %d (err %d, read %u ms, find %u ms)", lim, dist, kind,
+                 avg, w[0].x, w[0].y, w[0].w, w[0].err, t1 - t0, t2 - t1);
+      else
+        snprintf(l, sizeof l, "scam: no warning (read %u ms, find %u ms)", t1 - t0, t2 - t1);
+      rg_log_line(l);
+      lastLimit = lim, lastDist = dist, lastKind = kind, lastAvg = avg;
+    }
+    /* the recording */
+    const int probe = sw_on("screen_probe");
+    if (nw) {
+      for (unsigned i = 0; i < g_ringN; i++) {  /* the pictures before it, oldest first */
+        unsigned s = g_ringH + AAS_RING - g_ringN + i;
+        s = s >= AAS_RING ? s - AAS_RING : s;
+        s = s >= AAS_RING ? s - AAS_RING : s;
+        rec_put(g_ring[s], g_ringMs[s], "before");
+      }
+      g_ringN = 0;
+      rec_put(g_y, t2, "warning");
+      after = AAS_RING;
+    } else if (after) {
+      after--;
+      rec_put(g_y, t2, "after");
+    } else {
+      int red = red_count();
+      if (probe)
+        rec_put(g_y, t2, "probe");
+      else if (red >= 150 && t2 - lastRed >= 3000u) {
+        lastRed = t2;
+        snprintf(l, sizeof l, "red%d", red);
+        rec_put(g_y, t2, l);
+      } else if (t2 - lastSample >= 30000u) {
+        lastSample = t2;
+        rec_put(g_y, t2, "sample");
+      }
+      memcpy(g_ring[g_ringH], g_y, size);
+      g_ringMs[g_ringH] = t2;
+      g_ringH = g_ringH + 1 >= AAS_RING ? 0 : g_ringH + 1;
+      if (g_ringN < AAS_RING)
+        g_ringN++;
+    }
+    if (t2 - lastLog >= 60000u) {
+      snprintf(l, sizeof l, "scam: %u pictures, read %u ms, find %u ms in all; recording %u KB", pics, readSum, findSum, g_recLen >> 10);
+      rg_log_line(l);
+      lastLog = t2;
+    }
+  }
+  return 0;
+}
+
+/* aaw_shim.c: an Android Auto session's message (on = 1) or its end (on = 0). The thread starts with the first session. */
+void aas_session(int on) {
+  g_active = on;
+  if (on && !g_started) {
+    g_started = 1;
+    int t;
+    if (pthread_create(&t, 0, aas_thread, 0) != 0)
+      rg_log_line("scam: the screen reader thread could not start");
+  }
+}

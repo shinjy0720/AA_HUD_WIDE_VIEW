@@ -40,7 +40,8 @@ find "$W/src" -type f \( -name '*.cpp' -o -name '*.h' -o -name '*.c' -o -name '*
   -e 's#Plugins/CarPlayMenu#Plugins/AaHudMenu#g' \
   -e 's#ID5/Plugins/CarPlayMenu#ID5/Plugins/AaHudMenu#g' \
   -e 's#CarPlayMenu_create#AaHudMenu_create#g' -e 's#CarPlayMenu_destroy#AaHudMenu_destroy#g' \
-  -e 's#/var/iap/rghook.log#/dev/shmem/aahud-rghook.log#g'
+  -e 's#/var/iap/rghook.log#/dev/shmem/aahud-rghook.log#g' \
+  -e 's#/dev/shmem/carplay-screencam#/dev/shmem/aahud-screencam#g'   # 1.2.0: the AA screen reader's result (aa/aa_screen.c), not CarPlay's
 # 1.0.17 (car 12/23, the 계기판 ticks went off every 30 s): the AA service's switches are in ITS home (CLUSTERHUD_HOME=/var/opt/aahud); the
 # menu wrote kombi_nav 0 into CarPlay's folder, where the AA service never looks
 grep -rq '/var/opt/aahud/prefs/kombi_nav' "$W/src" || { echo "the menu's kombi_nav switch is not in the AA service's folder"; exit 1; }
@@ -119,10 +120,14 @@ $CC "${CF[@]}" -fvisibility=hidden -DRGHOOK_CHS -I$CHS/include -Isrc -c src/rgch
 $CC "${CF[@]}" -fvisibility=hidden -DRGHOOK_CHS -DWV_SONG_ALWAYS -I$CHS/include -Isrc -c src/rgwide.cpp -o out/chs/rgwide.o
 $CC -target armv7-none-eabi -march=armv7-a -mfloat-abi=soft -ffreestanding -fPIC -Os -mno-unaligned-access -DRGHOOK_CHS -std=gnu99 \
     -Wno-incompatible-library-redeclaration -Wno-builtin-requires-header -I"$HERE/aa" -Isrc -c "$HERE/aa/aaw_shim.c" -o out/aaw_shim.o
-"${LD[@]}" -soname libaahud.so -o "$OUT/libaahud.so" out/aaw_shim.o out/chs/rgchs.o out/chs/rgchsdraw.o out/chs/rgwide.o "${CHS_O[@]}" \
+# 1.2.0: the Android Auto screen reader (the display read back, v2/screencam.h's finder)
+grep -q '/dev/shmem/aahud-screencam' src/rgwide.cpp || { echo "rgwide.cpp does not read the AA screen reader's file"; exit 1; }
+$CC -target armv7-none-eabi -march=armv7-a -mfloat-abi=soft -ffreestanding -fPIC -O2 -mno-unaligned-access -std=gnu99 -Wall -Wno-unused-function \
+    -Wno-incompatible-library-redeclaration -Wno-builtin-requires-header -I"$HERE/aa" -Isrc -c "$HERE/aa/aa_screen.c" -o out/aa_screen.o
+"${LD[@]}" -soname libaahud.so -o "$OUT/libaahud.so" out/aaw_shim.o out/aa_screen.o out/chs/rgchs.o out/chs/rgchsdraw.o out/chs/rgwide.o "${CHS_O[@]}" \
   -Lout/stubs -l:libc.so.3
 syms=$($NM -D "$OUT/libaahud.so")
-for f in SSL_read SSL_new SSL_free; do grep -qw "T $f" <<<"$syms" || { echo "libaahud.so: $f not exported"; exit 1; }; done
+for f in SSL_read SSL_new SSL_free aas_session; do grep -qw "T $f" <<<"$syms" || { echo "libaahud.so: $f not exported"; exit 1; }; done
 for f in "$OUT/libaahud.so" "$OUT/AaHudMenu/libAaHudMenu.so"; do
   if $NM -u "$f" | grep -i 'aeabi'; then echo "FAIL: $f leaves the EABI helpers above undefined (QNX's libc.so.3 has none)"; exit 1; fi
 done

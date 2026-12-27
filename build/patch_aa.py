@@ -24,6 +24,10 @@ def edit(name, pairs):
 
 # ---- cpm.cpp: the menu plugin "AA HUD 고급설정" -------------------------------------------------------------------------------------
 edit('cpm.cpp', [
+    # 1.2.0: screen_probe is the AA screen reader's switch (aa/aa_screen.c reads it each picture): no alt_screen, no HMI / CarPlay restart
+    ('    if (!*f && !*w) {\n      wvNoMap();',
+     '    if (false && !*f && !*w) {  // AA HUD 고급설정: the AA screen reader reads the switch itself\n      wvNoMap();',
+     'screen_probe restart'),
     ('1, "CarPlay Advanced Settings", "CarPlay Advanced", 1, (void *)AaHudMenu_create',
      '1, "AA HUD Advanced Settings", "MINI Custom App Installer", 1, (void *)AaHudMenu_create',
      'the plugin\'s name'),
