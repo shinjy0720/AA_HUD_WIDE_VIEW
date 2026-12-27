@@ -6,7 +6,7 @@ Android Auto 길안내를 **[CP Wide View](https://github.com/shinjy0720/Carplay
 MINI Custom App Installer 앱의 NBT **Android Auto HUD** 탭에서 기존 AA HUD(nbt-aahud) 대신 고를 수 있는 릴리스 소스입니다
 (같은 설치 경로, 같은 iDrive 메뉴 이름 **AA HUD 고급설정** — 둘 중 하나만 설치됩니다).
 
-- **지금 버전: 1.1.1** (바탕 CP Wide View `v1.1.1`) · 릴리스 이름 `AA Wide View V<버전>`, 태그 `aawide-V<버전>`
+- **지금 버전: 1.2.0-beta.1** (바탕 CP Wide View `v1.1.23`) · 릴리스 이름 `AA Wide View V<버전>`, 태그 `aawide-V<버전>`
 - 필요: NBT Evo + [NBT-AAD](https://github.com/Sq00ky/Supra-iDrive6-Android-Auto)(앱의 Android Auto 탭으로 먼저 설치) + HUD
 
 ## 보여 주는 것
@@ -20,7 +20,13 @@ CP Wide View 와 같은 그림입니다(메뉴도 CP 메뉴에서 만들어 같�
 
 ![상황별 그림](https://raw.githubusercontent.com/shinjy0720/Carplay-Hud-Wide-View/main/docs/images/wideview-0.2-situations.png)
 
-AA 앱은 차로 안내를 보내지 않아 AA 에서는 차선 그림이 나오지 않습니다(화면 읽기는 나중에).
+AA 앱은 차로 안내를 보내지 않아 AA 에서는 차선 그림이 나오지 않습니다.
+
+**1.2.0 (시험): 과속·구간단속 카메라는 앱 화면에서만** (CP 1.1.9 부터와 같이, 공공데이터 카메라는 HUD 에 안 그림). `libaahud.so` 안의 화면 리더(`aa/aa_screen.c`)가
+Android Auto 세션 동안 1초마다 센터 화면(display 0)을 읽어(QNX libscreen) CP 의 화면 카메라 찾기(`v2/screencam.h`)로 경고를 읽고
+`/dev/shmem/aahud-screencam` 에 씁니다. HUD 는 그 값을 그립니다. 분석용으로 경고 앞뒤·빨강이 많은데 못 읽은 장면·30초마다 한 장을
+`/dev/shmem/aahud-screen.yuv`(24 MB)에 남깁니다. 메뉴 'AA 화면 전체 녹화 (로그용)'(screen_probe)를 켜면 전부. 끄기: 스위치 `scam_off`.
+설치 앱의 AA HUD 탭 '로그 가져오기'로 받습니다.
 
 ## 무엇이 들어 있나
 
@@ -35,7 +41,7 @@ AA 앱은 차로 안내를 보내지 않아 AA 에서는 차선 그림이 나오
 
 ## 어떻게 만드나
 
-1. CarPlay HUD Wide View 를 고정 태그(`release.yml` 의 `WIDEVIEW_REF`, 지금 `v1.1.1`)로 받아 그 레포의 `v2/build20.py` 로 빌드
+1. CarPlay HUD Wide View 를 고정 태그(`release.yml` 의 `WIDEVIEW_REF`, 지금 `v1.1.23`)로 받아 그 레포의 `v2/build20.py` 로 빌드
    (st1ng nbtevo-carplay-advanced 2.0.0-beta.13 + clusterhud 9f25a77 + Wide View 패치).
 2. `build/build-aa.sh` 가 그 빌드 트리로 AA 사본을 만듭니다.
    - CarPlay 경로·이름을 모두 바꿈(`rw/carplaymenu`→`rw/aahudmenu`, `Plugins/CarPlayMenu`→`Plugins/AaHudMenu`, `/dev/shmem/carplaymenu`→`/dev/shmem/aahud` …) 후 남은 게 없는지 검사.
@@ -50,9 +56,9 @@ AA 앱은 차로 안내를 보내지 않아 AA 에서는 차선 그림이 나오
 로컬 빌드:
 
 ```sh
-git clone --branch v1.1.1 https://github.com/shinjy0720/carplay-hud-wide-view wv
+git clone --branch v1.1.23 https://github.com/shinjy0720/carplay-hud-wide-view wv
 (cd wv && tools/fetch_fonts.sh)
-LLVM_ANY=1 python3 wv/v2/build20.py out/wv 1.1.1 wv/tools/adas/data/cameras.bin
+LLVM_ANY=1 python3 wv/v2/build20.py out/wv 1.1.23 wv/tools/adas/data/cameras.bin
 LLVM_ANY=1 KEEP_WORK=1 build/build-aa.sh out/wv/work20/nbtevo-carplay-advanced out/wv/work20/clusterhud out/aa
 AAWORK=out/aa/work CLUSTERHUD_SRC=out/wv/work20/clusterhud python3 tests/test_e2e_aa.py
 ```
