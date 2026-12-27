@@ -90,15 +90,16 @@ static int scr_load(void) {
 
 /* the context, display 0 and one readback pixmap the display's size: 0 when any step fails (the log says which) */
 static int scr_open(char *why, unsigned cap) {
-  void *disps[4] = { 0 };
+  void **disps;
   int n = 0, size[2] = { 0, 0 }, fmt = S_FORMAT_RGBA8888, use = S_USAGE_READ | S_USAGE_HW_NATIVE, bsize[2] = { 0, 0 }, bfmt = 0;
   void *pix = 0;
   if (S.create_context(&g_ctx, S_DISPLAY_MANAGER_CONTEXT) != 0) { snprintf(why, cap, "context"); return 0; }
   if (S.ctx_iv(g_ctx, S_PROP_DISPLAY_COUNT, &n) != 0 || n < 1) { snprintf(why, cap, "display count %d", n); return 0; }
-  if (n > 4)
-    n = 4;
+  disps = (void **)malloc((unsigned long)n * sizeof(void *));  /* one entry per display (a fixed array could be overrun) */
+  if (!disps) { snprintf(why, cap, "no memory"); return 0; }
+  disps[0] = 0;
   if (S.ctx_pv(g_ctx, S_PROP_DISPLAYS, disps) != 0 || !disps[0]) { snprintf(why, cap, "displays"); return 0; }
-  g_disp = disps[0];
+  g_disp = disps[0];  /* the handles stay valid with the context; the array is kept (a few bytes, once) */
   if (S.disp_iv(g_disp, S_PROP_SIZE, size) != 0 || size[0] < 64 || size[1] < 64 || size[0] > SC_MAXW || size[1] > SC_MAXH) {
     snprintf(why, cap, "display size %dx%d", size[0], size[1]);
     return 0;
@@ -155,6 +156,14 @@ static int red_count(void) {
   for (int i = 0; i < n && c < 1000; i += 2)
     c += g_v[i] >= 190 && g_u[i] <= 135;
   return c;
+}
+
+/* ms milliseconds, in steps under a second: usleep may refuse 1,000,000 us or more (EINVAL, POSIX) and return at once */
+static void sleep_ms(unsigned ms) {
+  for (; ms >= 500u; ms -= 500u)
+    usleep(500000u);
+  if (ms)
+    usleep(ms * 1000u);
 }
 
 static unsigned now_ms(void) {
@@ -248,7 +257,7 @@ static void *aas_thread(void *arg) {
   unsigned seq = 0, after = 0, lastSample = 0, lastRed = 0, readSum = 0, findSum = 0, pics = 0, lastLog = now_ms();
   int lastLimit = -1, lastDist = -1, lastKind = -1, lastAvg = -1, wasActive = 0;
   for (;;) {
-    usleep(1000000);
+    sleep_ms(1000);
     if (!g_active || sw_on("scam_off")) {
       if (wasActive)
         put_result("scam1 0 0 0\n");
@@ -262,7 +271,7 @@ static void *aas_thread(void *arg) {
     void *ptr = 0;
     if (S.read_display(g_disp, g_buf, 0, 0, 0) != 0 || S.buf_pv(g_buf, S_PROP_POINTER, &ptr) != 0 || !ptr) {
       rg_log_line("scam: reading the display failed");
-      usleep(4000000);
+      sleep_ms(4000);
       continue;
     }
     unsigned t1 = now_ms();
@@ -272,13 +281,15 @@ static void *aas_thread(void *arg) {
     unsigned t2 = now_ms();
     seq++, pics++;
     readSum += t1 - t0, findSum += t2 - t1;
-    char b[512];
+    char b[512];  /* 4 warnings of 8 numbers at most: ~300 characters */
     int k = snprintf(b, sizeof b, "scam1 %u %u %d", seq, t2, nw);
     for (int i = 0; i < nw && k > 0 && k < (int)sizeof b - 100; i++)
       k += snprintf(b + k, sizeof b - k, " %d %d %d %d %d %d %d %d", w[i].limit, w[i].dist, w[i].x, w[i].y, w[i].w, w[i].err, w[i].kind,
                     w[i].avg);
-    if (k > 0 && k < (int)sizeof b - 1)
-      snprintf(b + k, sizeof b - k, "\n");
+    if (k < 0 || k > (int)sizeof b - 2)
+      k = snprintf(b, sizeof b, "scam1 %u %u 0", seq, t2);
+    b[k] = '\n';
+    b[k + 1] = 0;
     put_result(b);
     int lim = nw ? w[0].limit : -1, dist = nw ? w[0].dist : -1, kind = nw ? w[0].kind : -1, avg = nw ? w[0].avg : -1;
     if (lim != lastLimit || (nw && (dist != lastDist || kind != lastKind || avg != lastAvg))) {
@@ -335,8 +346,7 @@ static void *aas_thread(void *arg) {
 /* aaw_shim.c: an Android Auto session's message (on = 1) or its end (on = 0). The thread starts with the first session. */
 void aas_session(int on) {
   g_active = on;
-  if (on && !g_started) {
-    g_started = 1;
+  if (on && !g_started && !__atomic_exchange_n(&g_started, 1, __ATOMIC_ACQ_REL)) {
     int t;
     if (pthread_create(&t, 0, aas_thread, 0) != 0)
       rg_log_line("scam: the screen reader thread could not start");
