@@ -6,7 +6,7 @@ The Android Auto edition of [CP Wide View](https://github.com/shinjy0720/Carplay
 It is a release source in the MINI Custom App Installer app's NBT **Android Auto HUD** tab, chosen instead of the older AA HUD (nbt-aahud)
 (same install path, same iDrive menu name **AA HUD advanced settings** — only one of the two is installed).
 
-- **Current version: 1.1.1** (based on CP Wide View `v1.1.1`) · release name `AA Wide View V<version>`, tag `aawide-V<version>`
+- **Current version: 1.1.11** (based on CP Wide View `v1.1.38`) · release name `AA Wide View V<version>`, tag `aawide-V<version>`
 - Needs: NBT Evo + [NBT-AAD](https://github.com/Sq00ky/Supra-iDrive6-Android-Auto) (installed first from the app's Android Auto tab) + a HUD
 
 ## What it shows
@@ -15,12 +15,14 @@ The same picture as CP Wide View (its menu is made from CP's, so the same rows a
 
 - Arrow glow by the distance left (blue → yellow-green → amber → orange → red), on by default; off gives the plain arrow and the green blink before the turn
 - Average-speed zones over the whole top, the lanes in the next-turn row
-- Speed cameras (larger with 3 lanes or fewer), up to 8 lanes, long names sliding at 16 px
+- Junction pictures (tunnel, underpass, overpass, bridge, toll gate; CP 1.1.26+) and fork arrows (AA's forks and highway splits; CP 1.1.30+)
+- Speed cameras and zones **read from the app's screen** (V1.1.2+): `libaahud.so`'s reader (`aa/aa_screen.c`) reads the centre display once a second during an Android Auto session (QNX libscreen) with CP's finder (`v2/screencam.h`); switch `scam_off` turns it off; the installer's AA HUD tab fetches the log pictures (`/dev/shmem/aahud-screen.yuv`)
+- Long names sliding at 16 px
 - No route: cleared centre, song or car, larger cameras and zones, seasonal themes
 
 ![Every situation](https://raw.githubusercontent.com/shinjy0720/Carplay-Hud-Wide-View/main/docs/images/wideview-0.2-situations.png)
 
-Android Auto apps send no lane guidance, so no lanes are drawn with AA (screen reading comes later).
+Android Auto apps send no lane guidance, so no lanes are drawn with AA.
 
 ## What is inside
 
