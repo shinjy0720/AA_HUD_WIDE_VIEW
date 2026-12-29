@@ -349,6 +349,16 @@ int rg_view_get(struct rg_view *v) {
   return have;
 }
 
+/* 1.1.13: is route guidance (or a rerouting / a live maneuver) on right now? The AA screen reader (aa_screen.c) uses this to stop
+   filling the recording during arrival / parking / an idle or media screen, where frames would otherwise crowd out the nav ones.
+   Instantaneous; the reader keeps a ~90 s window so a brief gap mid-route never drops nav frames. */
+int aaw_route_active(void) {
+  st_lock();
+  int a = (g_nav.active == 1 || g_nav.active == 3 || g_nav.have_maneuver) ? 1 : 0;
+  st_unlock();
+  return a;
+}
+
 int rg_wide_get(struct rg_wide *w) {
   struct rg_view v;
   memset(w, 0, sizeof *w);

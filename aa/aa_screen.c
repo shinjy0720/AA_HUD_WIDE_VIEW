@@ -35,6 +35,8 @@ extern int clock_gettime(int, struct aas_ts *);
 extern int rg_file_read(const char *path, char *buf, unsigned cap);
 extern void rg_log_line(const char *s);
 extern int rg_lower_priority(int max);
+extern int aaw_route_active(void);  /* 1.1.13: route guidance on now? */
+extern int rgw_gear(void);          /* 1.1.13: raw last gear byte (2 = R); from rgwide.cpp in the same .so */
 
 #ifndef AAS_CFG
 #define AAS_CFG "/var/opt/hmi/data/rw/aahudmenu/"
@@ -258,7 +260,8 @@ static void *aas_thread(void *arg) {
   snprintf(l, sizeof l, "scam: Android Auto screen reader started (display %dx%d, stride %d)", g_w, g_h, g_stride);
   rg_log_line(l);
   unsigned seq = 0, after = 0, lastSample = 0, lastRed = 0, readSum = 0, findSum = 0, pics = 0, lastLog = now_ms();
-  int lastLimit = -1, lastDist = -1, lastKind = -1, lastAvg = -1, wasActive = 0;
+  int lastLimit = -1, lastDist = -1, lastKind = -1, lastAvg = -1, wasActive = 0, haveRoute = 0;
+  unsigned lastRoute = 0;
   for (;;) {
     sleep_ms(1000);
     if (!g_active || sw_on("scam_off")) {
@@ -284,6 +287,11 @@ static void *aas_thread(void *arg) {
     unsigned t2 = now_ms();
     seq++, pics++;
     readSum += t1 - t0, findSum += t2 - t1;
+    if (aaw_route_active()) { lastRoute = t2; haveRoute = 1; }
+    /* 1.1.13: record while a route is (or was within ~90 s) active; outside that (arrival, parking, idle, media) the
+       automatic recording pauses so nav frames are not crowded out. Camera warnings (nw) + their before/after record always. */
+    int routeFresh = haveRoute && (unsigned)(t2 - lastRoute) < 90000u;
+    int gearR = (rgw_gear() == 2);  /* reverse: the iDrive PDC / reversing-camera top-view owns the screen, not Android Auto */
     char b[512];  /* 4 warnings of 8 numbers at most: ~300 characters */
     int k = snprintf(b, sizeof b, "scam1 %u %u %d", seq, t2, nw);
     for (int i = 0; i < nw && k > 0 && k < (int)sizeof b - 100; i++)
@@ -321,7 +329,10 @@ static void *aas_thread(void *arg) {
       rec_put(g_y, t2, "after");
     } else {
       int red = red_count();
-      if (probe)
+      if (!routeFresh || gearR) {
+        /* skip the automatic recording: reverse (PDC / reversing-camera view), or no route for ~90 s (arrival, parking, idle, media).
+           camera warnings (nw) and their before/after still record above; the pre-warning ring below still fills. */
+      } else if (probe)
         rec_put(g_y, t2, "probe");
       else if (red >= 150 && t2 - lastRed >= 3000u) {
         lastRed = t2;
