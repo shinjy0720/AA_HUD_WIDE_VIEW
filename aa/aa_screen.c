@@ -26,6 +26,7 @@ extern int open(const char *, int, ...);
 extern long write(int, const void *, unsigned long);
 extern int close(int);
 extern int chmod(const char *, unsigned);
+extern int rename(const char *, const char *);
 extern int usleep(unsigned);
 extern void *malloc(unsigned long);
 extern int pthread_create(int *, const void *, void *(*)(void *), void *);
@@ -40,6 +41,7 @@ extern int rg_lower_priority(int max);
 #endif
 #define AAS_RESULT "/dev/shmem/aahud-screencam"
 #define AAS_REC "/dev/shmem/aahud-screen.yuv"
+#define AAS_REC_OLD "/dev/shmem/aahud-screen.yuv.old"  /* 1.1.12: full one rolled here, kept until the next roll (the log fetch joins both, older first) */
 #define AAS_REC_CAP (24u << 20)
 #define AAS_RING 2
 
@@ -203,6 +205,7 @@ static void rec_put(const sc_u8 *y, unsigned ms, const char *why) {
   if (g_rec >= 0 && g_recLen + pic + 32u > AAS_REC_CAP) {
     close(g_rec);
     g_rec = -1;
+    rename(AAS_REC, AAS_REC_OLD);  /* 1.1.12: keep the full one as .old (was overwritten before) so earlier nav frames survive the fetch */
   }
   if (g_rec < 0) {
     g_rec = open(AAS_REC, 0x301, 0666);
