@@ -231,6 +231,9 @@ do_install(){
   done
   ro_back
   put "AA HUD Wide View" > "$HOME_D/flavour"
+  # 1.1.14: the installed version, for the log fetch ("/var/opt/aahud/version = V1.1.14")
+  v=; [ -f "$S/VERSION.txt" ] && read -r v < "$S/VERSION.txt"
+  if [ -n "$v" ]; then echo "$v" > "$HOME_D/version"; else rm -f "$HOME_D/version"; fi
   say "설치 완료(AA HUD Wide View). 헤드유닛을 재시작하면 Connected 메뉴에 'AA HUD 고급설정'이 생기고, Android Auto 가 연결되면"
   say "HUD 에 Wide View 한 장 그림(길안내·차로·도착시간, 경로 없으면 동·도로·카메라·차)이 나옵니다."
   say "iDrive 의 Android Auto 설정에서 'Turn arrows in cluster/HUD' 는 꺼 두세요(켜도 shadow 로 막지만 권장)."
@@ -247,7 +250,7 @@ do_uninstall(){
   done
   unwrap_legacy
   forget_v03
-  rm -f "$LIB" "$HOME_D/flavour" "$HOME_D/prefs/kombi_nav"; for f in $SVC_FILES; do rm -f "$HOME_D/$f"; done
+  rm -f "$LIB" "$HOME_D/flavour" "$HOME_D/version" "$HOME_D/prefs/kombi_nav"; for f in $SVC_FILES; do rm -f "$HOME_D/$f"; done
   rmdir "$HOME_D/prefs" "$HOME_D/state" "$HOME_D" 2>/dev/null
   if [ -d "$MENU" ]; then rm -rf "$MENU" && say "iDrive 메뉴 'AA HUD 고급설정' 제거(다음 HMI 시작부터 사라짐)."; fi
   if [ -d "$SW" ]; then rm -rf "$SW" && say "AA HUD 설정 폴더 제거: $SW"; fi
@@ -274,7 +277,7 @@ do_status(){
     if env_has "$conf/nbt-aad.env"; then say "$d: AA HUD 적용됨 ($conf/nbt-aad.env)"; else say "$d: AA HUD 미적용"; fi
   done
   [ -n "$T" ] || say "NBT-AAD 없음"
-  if [ -f "$LIB" ]; then say "libaahud.so: $LIB ($(cat "$HOME_D/flavour" 2>/dev/null || echo 'nbt-aahud'))"; else say "libaahud.so: 없음"; fi
+  if [ -f "$LIB" ]; then say "libaahud.so: $LIB ($(cat "$HOME_D/flavour" 2>/dev/null || echo 'nbt-aahud') $(cat "$HOME_D/version" 2>/dev/null))"; else say "libaahud.so: 없음"; fi
   if [ -f "$HOME_D/libclusterhud-svc.so" ]; then say "clusterhud 서비스: $HOME_D ($(cat "$HOME_D/clusterhud.version" 2>/dev/null))"; else say "clusterhud 서비스: 없음"; fi
   if [ -f "$MENU/libAaHudMenu.so" ]; then say "iDrive 메뉴 'AA HUD 고급설정': 설치됨"; else say "iDrive 메뉴: 없음"; fi
   if [ -d "$SW" ]; then

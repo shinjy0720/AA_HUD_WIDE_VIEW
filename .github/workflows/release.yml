@@ -99,6 +99,7 @@ jobs:
           sudo mkdir -p /dev/shmem && sudo chmod 1777 /dev/shmem
           gcc -std=gnu99 -O2 aa/test_aa_nav.c -o /tmp/t1 && /tmp/t1
           clang -std=gnu99 -w -DAAW_HOST -DRGHOOK_CHS -Iaa -Iout/aa/work/src tests/test_aaw_view.c -o /tmp/t2 -lpthread && /tmp/t2
+          clang -std=gnu99 -w -Iaa -Iout/aa/work/src tests/test_aa_screen_rec.c -o /tmp/t3 -lpthread -ldl && /tmp/t3
           AAWORK=out/aa/work CLUSTERHUD_SRC=out/wv/work20/clusterhud python3 tests/test_e2e_aa.py -v
           bash -n install/install.sh
           bash install/test_install_hu.sh

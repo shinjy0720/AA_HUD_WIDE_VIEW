@@ -24,6 +24,8 @@ extern void *dlsym(void *, const char *);
 extern void *dlopen(const char *, int);
 extern int open(const char *, int, ...);
 extern long write(int, const void *, unsigned long);
+extern long read(int, void *, unsigned long);
+extern long lseek(int, long, int);
 extern int close(int);
 extern int chmod(const char *, unsigned);
 extern int rename(const char *, const char *);
@@ -42,10 +44,27 @@ extern int rgw_gear(void);          /* 1.1.13: raw last gear byte (2 = R); from 
 #define AAS_CFG "/var/opt/hmi/data/rw/aahudmenu/"
 #endif
 #define AAS_RESULT "/dev/shmem/aahud-screencam"
+#ifndef AAS_REC
 #define AAS_REC "/dev/shmem/aahud-screen.yuv"
-#define AAS_REC_OLD "/dev/shmem/aahud-screen.yuv.old"  /* 1.1.12: full one rolled here, kept until the next roll (the log fetch joins both, older first) */
+#endif
+#ifndef AAS_REC_OLD
+#define AAS_REC_OLD "/dev/shmem/aahud-screen.yuv.old"  /* 1.1.14: the second of two files written in turn (1.1.12 renamed the full one here,
+                                                         but rename() fails on QNX /dev/shmem: the file was emptied instead). The log fetch
+                                                         joins both by their first picture's time. */
+#endif
+#ifndef AAS_GCTX
+#define AAS_GCTX "/dev/shmem/nbt-aad-gctx"
+#endif  /* 1.1.14: NBT-AAD's iDrive app writes "vc <visibleContext>" here; 50002 = its state 13 = Android Auto on screen */
+#define AAS_AA_VC 50002
+#define AAS_RX_MS 5000u  /* 1.1.14: no message from the phone this long = the session is over (SSL_free does not always come) */
+#ifndef AAS_REC_CAP
 #define AAS_REC_CAP (24u << 20)
+#endif
 #define AAS_RING 2
+#ifndef AAS_O_NEW
+#define AAS_O_NEW 0x301     /* QNX: O_WRONLY | O_CREAT | O_TRUNC */
+#define AAS_O_APPEND 0x109  /* QNX: O_WRONLY | O_CREAT | O_APPEND */
+#endif
 
 /* ---- libscreen (QNX 6.5.0 SP1) ------------------------------------------------------------------------------------------------- */
 enum {
@@ -202,19 +221,44 @@ static void put_result(const char *s) {
 /* ---- the recording ------------------------------------------------------------------------------------------------------------- */
 static int g_rec = -1;
 static unsigned g_recLen;
+static int g_recIdx = -1;  /* 1.1.14: which of the two files is written now */
+static const char *const g_recPath[2] = {AAS_REC, AAS_REC_OLD};
+static long file_size(const char *path) {  /* -1 = none */
+  int fd = open(path, 0);
+  if (fd < 0)
+    return -1;
+  long n = lseek(fd, 0, 2);
+  close(fd);
+  return n;
+}
 static void rec_put(const sc_u8 *y, unsigned ms, const char *why) {
   const unsigned pic = (unsigned)g_w * (unsigned)g_h * 3u / 2u;
   if (g_rec >= 0 && g_recLen + pic + 32u > AAS_REC_CAP) {
+    /* 1.1.14: full: go on in the other file (emptied); this one stays for the log fetch until the other is full in turn */
     close(g_rec);
     g_rec = -1;
-    rename(AAS_REC, AAS_REC_OLD);  /* 1.1.12: keep the full one as .old (was overwritten before) so earlier nav frames survive the fetch */
-  }
-  if (g_rec < 0) {
-    g_rec = open(AAS_REC, 0x301, 0666);
+    g_recIdx ^= 1;
+    g_rec = open(g_recPath[g_recIdx], AAS_O_NEW, 0666);  /* write, create, empty */
     g_recLen = 0;
     if (g_rec < 0)
       return;
-    chmod(AAS_REC, 0666);
+    chmod(g_recPath[g_recIdx], 0666);
+  }
+  if (g_rec < 0) {
+    /* first picture of this process: go on in the smaller of the two (the other holds the earlier pictures), appending,
+       so a restart of nbt-aad keeps what was recorded */
+    long a = file_size(AAS_REC), b = file_size(AAS_REC_OLD);
+    g_recIdx = (a < 0 || (b >= 0 && a <= b)) ? 0 : 1;
+    long have = g_recIdx ? b : a;
+    if (have < 0 || have + (long)pic + 32 > (long)AAS_REC_CAP) {
+      g_rec = open(g_recPath[g_recIdx], AAS_O_NEW, 0666);
+      have = 0;
+    } else
+      g_rec = open(g_recPath[g_recIdx], AAS_O_APPEND, 0666);  /* write, create, append */
+    g_recLen = (unsigned)have;
+    if (g_rec < 0)
+      return;
+    chmod(g_recPath[g_recIdx], 0666);
   }
   char hd[32];
   int k = snprintf(hd, sizeof hd, "AAS1 %d %d %u %s", g_w, g_h, ms, why);
@@ -230,6 +274,38 @@ static void rec_put(const sc_u8 *y, unsigned ms, const char *why) {
 
 /* ---- the thread ---------------------------------------------------------------------------------------------------------------- */
 static volatile int g_active;  /* an Android Auto session runs (aaw_shim.c) */
+static volatile unsigned g_lastRx;  /* 1.1.14: now_ms() of the phone's last message (aas_session(1) comes with each) */
+
+/* 1.1.14: is Android Auto the picture on the car screen? NBT-AAD's iDrive app keeps iDrive on its state 13 (visibleContext
+   50002) while Android Auto is shown and writes the current context to AAS_GCTX. Another context (iDrive menu, a call, a
+   camera view, a notice) = Android Auto is not on screen. Until 50002 was seen once (hold off, older NBT-AAD, no file) the
+   answer is always yes, as before. */
+static int aa_visible(void) {
+  static int seenHold;
+  char t[24];
+  int fd = open(AAS_GCTX, 0);
+  if (fd < 0)
+    return 1;
+  long n = read(fd, t, sizeof t - 1);
+  close(fd);
+  if (n < 4 || t[0] != 'v' || t[1] != 'c' || t[2] != ' ')
+    return 1;
+  t[n] = 0;
+  int vc = 0, i = 3, neg = 0;
+  if (t[i] == '-')
+    neg = 1, i++;
+  if (t[i] < '0' || t[i] > '9')
+    return 1;
+  for (; t[i] >= '0' && t[i] <= '9'; i++)
+    vc = vc * 10 + (t[i] - '0');
+  if (neg)
+    vc = -vc;
+  if (vc == AAS_AA_VC) {
+    seenHold = 1;
+    return 1;
+  }
+  return seenHold ? 0 : 1;
+}
 static int g_started;
 
 static void *aas_thread(void *arg) {
@@ -264,7 +340,9 @@ static void *aas_thread(void *arg) {
   unsigned lastRoute = 0;
   for (;;) {
     sleep_ms(1000);
-    if (!g_active || sw_on("scam_off")) {
+    /* 1.1.14: the session counts as over when the phone sent nothing for AAS_RX_MS (seen: SSL_free never came, the reader
+       went on recording the iDrive menu for a minute after Android Auto had ended) */
+    if (!g_active || now_ms() - g_lastRx > AAS_RX_MS || sw_on("scam_off")) {
       if (wasActive)
         put_result("scam1 0 0 0\n");
       wasActive = 0;
@@ -292,6 +370,7 @@ static void *aas_thread(void *arg) {
        automatic recording pauses so nav frames are not crowded out. Camera warnings (nw) + their before/after record always. */
     int routeFresh = haveRoute && (unsigned)(t2 - lastRoute) < 90000u;
     int gearR = (rgw_gear() == 2);  /* reverse: the iDrive PDC / reversing-camera top-view owns the screen, not Android Auto */
+    int aaShown = aa_visible();      /* 1.1.14: an iDrive screen (menu, call, camera, notice) over Android Auto is not recorded */
     char b[512];  /* 4 warnings of 8 numbers at most: ~300 characters */
     int k = snprintf(b, sizeof b, "scam1 %u %u %d", seq, t2, nw);
     for (int i = 0; i < nw && k > 0 && k < (int)sizeof b - 100; i++)
@@ -329,9 +408,10 @@ static void *aas_thread(void *arg) {
       rec_put(g_y, t2, "after");
     } else {
       int red = red_count();
-      if (!routeFresh || gearR) {
+      if (!routeFresh || gearR || !aaShown) {
         /* skip the automatic recording: reverse (PDC / reversing-camera view), or no route for ~90 s (arrival, parking, idle, media).
-           camera warnings (nw) and their before/after still record above; the pre-warning ring below still fills. */
+           1.1.14: or an iDrive screen over Android Auto. Camera warnings (nw) and their before/after still record above; the
+           pre-warning ring below still fills. */
       } else if (probe)
         rec_put(g_y, t2, "probe");
       else if (red >= 150 && t2 - lastRed >= 3000u) {
@@ -359,6 +439,8 @@ static void *aas_thread(void *arg) {
 
 /* aaw_shim.c: an Android Auto session's message (on = 1) or its end (on = 0). The thread starts with the first session. */
 void aas_session(int on) {
+  if (on)
+    g_lastRx = now_ms();
   g_active = on;
   if (on && !g_started && !__atomic_exchange_n(&g_started, 1, __ATOMIC_ACQ_REL)) {
     int t;

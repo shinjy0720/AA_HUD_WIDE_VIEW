@@ -14,7 +14,7 @@ done
 SH=$(command -v mksh || command -v bash)
 # payload stand-in
 for f in AaHudMenu.manifest AaHudMenu.xml AaHudMenu_ALL_Texts.zip AaHudMenu_ALL_Images.zip libAaHudMenu.so; do echo "$f" > "$ST/AaHudMenu/$f"; done
-echo lib > "$ST/libaahud.so"; echo cam > "$ST/cameras.bin"; echo svc > "$ST/libclusterhud-svc.so"; echo 0.5.14 > "$ST/clusterhud.version"
+printf 'V9.9.9\n' > "$ST/VERSION.txt"; echo lib > "$ST/libaahud.so"; echo cam > "$ST/cameras.bin"; echo svc > "$ST/libclusterhud-svc.so"; echo 0.5.14 > "$ST/clusterhud.version"
 # the car: NBT-AAD hand + package install, a user env file, CarPlay HUD 고급설정 switches
 echo stock > "$R0/opt/aa/nbt-aad"; echo pkg > "$R0/var/opt/nbtapp/apps/com.github.sq00ky.android-auto/nbt-aad"
 printf 'NBT_AUDIO_BT=1\n  NBT_HUDTERM=on\n# memo\nNBT_CLUSTER=6wa\n' > "$R0/opt/aa/nbt-aad.env"; cp "$R0/opt/aa/nbt-aad.env" "$T/env.orig"
@@ -36,6 +36,7 @@ grep -x f56 "$A/wideview_car" >/dev/null && [ -f "$A/hud_car" ] || fail "setting
 grep -x "CLUSTERHUD_HOME=$R0/var/opt/aahud" "$R0/opt/aa/nbt-aad.env" >/dev/null || fail "service home in the env block"
 [ -f "$R0/var/opt/aahud/libclusterhud-svc.so" ] && grep -x 0.5.14 "$R0/var/opt/aahud/clusterhud.version" >/dev/null || fail "service installed"
 grep -x 0 "$R0/var/opt/aahud/prefs/kombi_nav" >/dev/null || fail "kombi_nav 0 (the 계기판 ticks) written for the service"
+grep -x V9.9.9 "$R0/var/opt/aahud/version" >/dev/null || fail "installed version recorded (1.1.14)"
 [ -f "$R0/var/opt/hmi/data/rw/Plugins/AaHudMenu/AaHudMenu_ALL_Images.zip" ] || fail "menu images"
 run install                                         # again: idempotent, one block
 [ "$(grep -c '^LD_PRELOAD=' "$R0/opt/aa/nbt-aad.env")" = 1 ] || fail "block twice"
@@ -47,7 +48,7 @@ run install                                         # install after menu-off: th
 [ -f "$R0/var/opt/hmi/data/rw/Plugins/AaHudMenu/libAaHudMenu.so" ] || fail "install brings the menu back"
 run menu-on
 run status
-grep 'AA HUD 적용됨' "$T/out" >/dev/null && grep 'AA HUD Wide View' "$T/out" >/dev/null && grep 'clusterhud 서비스: ' "$T/out" >/dev/null || fail "status"
+grep 'AA HUD 적용됨' "$T/out" >/dev/null && grep 'AA HUD Wide View' "$T/out" >/dev/null && grep 'V9.9.9' "$T/out" >/dev/null && grep 'clusterhud 서비스: ' "$T/out" >/dev/null || fail "status"
 # 1.0.18: a running HUD service (its pid file) is stopped
 sleep 60 & SVCPID=$!; mkdir -p "$R0/dev/shmem"; echo $SVCPID > "$R0/dev/shmem/clusterhud-pid"
 run uninstall
