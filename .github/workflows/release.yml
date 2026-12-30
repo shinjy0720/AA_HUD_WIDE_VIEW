@@ -53,10 +53,10 @@ jobs:
         with:
           repository: shinjy0720/AA_HUD_CUSTOM
           path: aac
-      # 2026-12-16: "Android Auto USB 업데이트" in AA HUD 고급설정 runs AA-Custom's tools/aa-usb.sh (installs an unzipped mini-aa-payload)
+      # 2026-12-16: "Android Auto USB 업데이트" in AA HUD 고급설정 runs MINI_Android_auto's tools/aa-usb.sh (installs an unzipped mini-aa-payload)
       - uses: actions/checkout@v4
         with:
-          repository: shinjy0720/AA-Custom
+          repository: shinjy0720/MINI_Android_auto
           path: aacustom
       - name: Toolchain
         run: |
@@ -150,5 +150,5 @@ jobs:
           # 1.0.0: a version without "-" (1.0.0) is a full release (the installer app picks it by default), the betas stay prereleases
           case "$VER" in *-*) PRE="--prerelease"; NOTE_TAIL=" 시험 단계(실차 확인 필요)." ;; *) PRE=""; NOTE_TAIL=" 정식 버전." ;; esac
           gh release create "$TAG" "out/mini-nbt-aahud-payload-V${VER}.zip" "out/SHA256SUMS.txt" \
-            --title "AA Wide View V${VER}" $PRE --target "$GITHUB_SHA" \
+            --title "MINI_AA_Wide_View v${VER}" $PRE --target "$GITHUB_SHA" \
             --notes "Android Auto 길안내를 CarPlay HUD Wide View(${WIDEVIEW_REF}) 그림으로 NBT EVO HUD 에. nbt-aad 안에서 clusterhud 서비스로 그림(CarPlay 쪽 서비스가 돌고 있으면 같이 씀). iDrive Connected 메뉴 'AA HUD 고급설정'.${NOTE_TAIL}"

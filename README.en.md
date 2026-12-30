@@ -2,7 +2,7 @@
 
 # AA Wide View (AA HUD Wide View)
 
-The Android Auto edition of [CP Wide View](https://github.com/shinjy0720/Carplay-Hud-Wide-View): Android Auto route guidance on the MINI / BMW NBT Evo HUD with the same picture.
+The Android Auto edition of [CP Wide View](https://github.com/shinjy0720/MINI_CP_Wide_View): Android Auto route guidance on the MINI / BMW NBT Evo HUD with the same picture.
 It is a release source in the MINI Custom App Installer app's NBT **Android Auto HUD** tab, chosen instead of the older AA HUD (nbt-aahud)
 (same install path, same iDrive menu name **AA HUD advanced settings** — only one of the two is installed).
 
@@ -20,7 +20,7 @@ The same picture as CP Wide View (its menu is made from CP's, so the same rows a
 - Long names sliding at 16 px
 - No route: cleared centre, song or car, larger cameras and zones, seasonal themes
 
-![Every situation](https://raw.githubusercontent.com/shinjy0720/Carplay-Hud-Wide-View/main/docs/images/wideview-0.2-situations.png)
+![Every situation](https://raw.githubusercontent.com/shinjy0720/MINI_CP_Wide_View/main/docs/images/wideview-0.2-situations.png)
 
 Android Auto apps send no lane guidance, so no lanes are drawn with AA.
 

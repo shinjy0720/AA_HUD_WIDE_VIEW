@@ -1,6 +1,6 @@
 #!/bin/bash
 # build-aa.sh <WVTREE> <CLUSTERHUD> <OUT>
-# From CarPlay HUD Wide View 0.2's built tree (Carplay-Hud-Wide-View v2/build20.py: st1ng nbtevo-carplay-advanced 2.0 with every Wide View
+# From CarPlay HUD Wide View 0.2's built tree (MINI_CP_Wide_View v2/build20.py: st1ng nbtevo-carplay-advanced 2.0 with every Wide View
 # patch, built: WVTREE = <out>/work20/nbtevo-carplay-advanced, CLUSTERHUD = <out>/work20/clusterhud), make the Android Auto copy:
 #   OUT/libaahud.so   for nbt-aad (LD_PRELOAD): aa/aaw_shim.c (SSL_read: AA guidance + song; rghook.c's questions answered from them)
 #                     + Wide View's clusterhud client (rgchs.c, rgchsdraw.cpp, rgwide.cpp) + clusterhud's client library
@@ -15,7 +15,7 @@ CHS=$(cd "$2" && pwd)
 OUT=$(mkdir -p "$3" && cd "$3" && pwd)
 HERE=$(cd "$(dirname "$0")/.." && pwd)
 [ -f "$WV/plugin/CarPlayMenu.xml" ] && [ -f "$WV/plugin/CarPlayMenu_ALL_Texts.zip" ] && [ -f "$WV/out/tilt.inc" ] && [ -f "$WV/src/rgwide.cpp" ] \
-  || { echo "WVTREE is not Wide View's built 2.0 tree (run Carplay-Hud-Wide-View v2/build20.py)"; exit 1; }
+  || { echo "WVTREE is not Wide View's built 2.0 tree (run MINI_CP_Wide_View v2/build20.py)"; exit 1; }
 [ -f "$CHS/include/clusterhud.h" ] && [ -f "$CHS/plugin/libclusterhud-svc.so" ] || { echo "CLUSTERHUD is not the checkout build20.py made"; exit 1; }
 export LLVM_ANY=${LLVM_ANY:-1}   # as Wide View's build20.py: the same flags with the LLVM at hand
 set +u; cd "$WV" && . ./toolchain.sh && cd - >/dev/null; set -u   # CC, LLD, NM, OBJDUMP: 2.0's pinned LLVM (toolchain.sh reads unset vars)
@@ -53,7 +53,7 @@ if [ "$left" != 0 ]; then
   exit 1
 fi
 
-# ---- 1b. "Android Auto USB 업데이트" (2026-12-16): with AAUSB=<AA-Custom's tools/aa-usb.sh> the menu's USB update row stays and the menu
+# ---- 1b. "Android Auto USB 업데이트" (2026-12-16): with AAUSB=<MINI_Android_auto's tools/aa-usb.sh> the menu's USB update row stays and the menu
 # writes that script instead of usb20.sh; Wide View's watcher in nbt-aad (libaahud, an Android Auto connection) runs it. It installs an
 # unzipped mini-aa-payload (Android Auto MINI용 커스텀) from the stick. Without AAUSB the row is dropped as before (build/menu_aa.py).
 if [ -n "${AAUSB:-}" ]; then
@@ -65,7 +65,7 @@ sh = open(sys.argv[1], encoding='utf-8').read()
 src = sys.argv[2]
 lines = ['"%s"' % l.replace('\\', '\\\\').replace('"', '\\"').replace('\n', '\\n').replace('\t', '\\t') for l in sh.splitlines(True)]
 open(os.path.join(src, 'hudusb20.h'), 'w', encoding='utf-8').write(
-    '// AA-Custom tools/aa-usb.sh as a string (AA HUD Wide View build/build-aa.sh writes it)\n#pragma once\nstatic const char kUsbSh[] =\n'
+    '// MINI_Android_auto tools/aa-usb.sh as a string (AA HUD Wide View build/build-aa.sh writes it)\n#pragma once\nstatic const char kUsbSh[] =\n'
     + '\n'.join(lines) + ';\n')
 # the logs: the runner is nbt-aad (Android Auto), not mm-ipod (CarPlay)
 for f in os.listdir(src):

@@ -3,7 +3,7 @@
  * Part of libaahud.so (LD_PRELOAD in nbt-aad.env, install/install.sh). It replaces what librghook.so does in mm-ipod for CarPlay:
  *   - nbt-aad decrypts each AA frame with SSL_read; we read the plaintext it got (never change it) and keep the channel-10 guidance
  *     (aa_nav.h: maneuver, distance, road, lanes, the step after, remaining distance, arrival time) and channel 12's song;
- *   - we answer the questions rghook.c answers for Wide View 0.2's clusterhud client (rgchs.c + rgwide.cpp of Carplay-Hud-Wide-View,
+ *   - we answer the questions rghook.c answers for Wide View 0.2's clusterhud client (rgchs.c + rgwide.cpp of MINI_CP_Wide_View,
  *     unchanged but for the renames of build/build-aa.sh): rg_view_get, rg_wide_get, rg_file_*, rg_log_line, rg_lower_priority,
  *     rg_debug_log;
  *   - the client starts on the AA session's first message (rgc_kick: the no-route picture shows before a route, as CarPlay's from the

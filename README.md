@@ -2,7 +2,7 @@
 
 # AA Wide View (AA HUD Wide View)
 
-Android Auto 길안내를 **[CP Wide View](https://github.com/shinjy0720/Carplay-Hud-Wide-View)** 그림 그대로 MINI/BMW NBT EVO HUD 에 띄우는 Android Auto 판입니다.
+Android Auto 길안내를 **[CP Wide View](https://github.com/shinjy0720/MINI_CP_Wide_View)** 그림 그대로 MINI/BMW NBT EVO HUD 에 띄우는 Android Auto 판입니다.
 MINI Custom App Installer 앱의 NBT **Android Auto HUD** 탭에서 기존 AA HUD(nbt-aahud) 대신 고를 수 있는 릴리스 소스입니다
 (같은 설치 경로, 같은 iDrive 메뉴 이름 **AA HUD 고급설정** — 둘 중 하나만 설치됩니다).
 
@@ -19,7 +19,7 @@ CP Wide View 와 같은 그림입니다(메뉴도 CP 메뉴에서 만들어 같�
 - 단속카메라(앱 화면에서 읽음, 아래), 긴 방면 이름 16 px 흐름
 - 안심주행(경로 없음): 가운데 비우기·곡·차 그림, 카메라·구간 크게, 계절 테마
 
-![상황별 그림](https://raw.githubusercontent.com/shinjy0720/Carplay-Hud-Wide-View/main/docs/images/wideview-0.2-situations.png)
+![상황별 그림](https://raw.githubusercontent.com/shinjy0720/MINI_CP_Wide_View/main/docs/images/wideview-0.2-situations.png)
 
 AA 앱은 차로 안내를 보내지 않아 AA 에서는 차선 그림이 나오지 않습니다.
 
