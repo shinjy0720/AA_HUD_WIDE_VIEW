@@ -26,7 +26,7 @@ AA 앱은 차로 안내를 보내지 않아 AA 에서는 차선 그림이 나오
 **과속·구간단속 카메라는 앱 화면에서만** (V1.1.2~ 정식) (CP 1.1.9 부터와 같이, 공공데이터 카메라는 HUD 에 안 그림). `libaahud.so` 안의 화면 리더(`aa/aa_screen.c`)가
 Android Auto 세션 동안 1초마다 센터 화면(display 0)을 읽어(QNX libscreen) CP 의 화면 카메라 찾기(`v2/screencam.h`)로 경고를 읽고
 `/dev/shmem/aahud-screencam` 에 씁니다. HUD 는 그 값을 그립니다. 분석용으로 경고 앞뒤·빨강이 많은데 못 읽은 장면·30초마다 한 장을
-`/dev/shmem/aahud-screen.yuv`(24 MB마다 `.old`로 돌려 최대 48 MB)에 남깁니다. 메뉴 'AA 화면 전체 녹화 (로그용)'(screen_probe)를 켜면 전부. 끄기: 스위치 `scam_off`.
+`/dev/shmem/aahud-screen.yuv`(24 MB마다 `.old`로 돌려 최대 48 MB)에 남깁니다. 메뉴 'AA 화면 전체 녹화 (로그용)'(screen_probe)를 켜면 그 사이사이 5초마다 절반 크기 그림도(1.1.15 — 전에는 모든 장을 원래 크기로 남겨 50초면 가득 찼음, 이제 최근 10분쯤). iDrive 화면이 AA 위에 떠 있는 동안은 읽지도 찾지도 않습니다. 끄기: 스위치 `scam_off`.
 설치 앱의 AA HUD 탭 '로그 가져오기'로 받습니다.
 
 ## 무엇이 들어 있나

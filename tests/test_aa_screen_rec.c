@@ -38,5 +38,15 @@ int main(void){
   gctx("vc 508\n{}"); if(aa_visible()!=0){puts("FAIL call");fail=1;}
   gctx("vc 50002\n"); if(aa_visible()!=1){puts("FAIL back");fail=1;}
   gctx("garbage"); if(aa_visible()!=1){puts("FAIL garbage");fail=1;}
+  /* 1.1.15: a half-size picture: 8x4 -> 4x2, each value the mean of its 2x2 block, its own size in its line */
+  { remove(AAS_REC);remove(AAS_REC_OLD); close(g_rec); g_rec=-1; g_recIdx=-1;
+    sc_u8 big[48]; for(int i=0;i<32;i++) big[i]=(sc_u8)((i%8)*10+(i/8)*100>255?255:(i%8)*10+(i/8)*100);   /* luma 8x4 */
+    for(int i=0;i<8;i++){ big[32+i]=(sc_u8)(40+i*4); big[40+i]=(sc_u8)(200-i*4); }                        /* u, v 4x2 */
+    g_half=(sc_u8*)malloc(64); rec_put_half(big,8,4,20000,"probe");
+    FILE*f=fopen(AAS_REC,"rb"); char h[33]={0}; unsigned char d[12]; unsigned w=0,hh=0,ms=0; size_t n=0;
+    if(f){fread(h,1,32,f); n=fread(d,1,12,f); fclose(f);} sscanf(h,"AAS1 %u %u %u",&w,&hh,&ms);
+    int y00=(big[0]+big[1]+big[8]+big[9]+2)>>2, y31=(big[22]+big[23]+big[30]+big[31]+2)>>2, u0=(big[32]+big[33]+big[36]+big[37]+2)>>2, v1=(big[42]+big[43]+big[46]+big[47]+2)>>2;
+    printf("half %ux%u ms %u bytes %zu: y %d %d u %d %d v %d %d\n",w,hh,ms,n,d[0],d[7],d[8],d[9],d[10],d[11]);
+    if(w!=4||hh!=2||ms!=20000||n!=12||fsz(AAS_REC)!=32+12||d[0]!=y00||d[7]!=y31||d[8]!=u0||d[11]!=v1){puts("FAIL half picture");fail=1;} }
   puts(fail?"TEST FAIL":"TEST OK"); return fail;
 }
