@@ -13,7 +13,9 @@
  * /dev/shmem/aahud-screen.yuv (24 MB, then from the start again; the installer app's log fetch takes it): each picture a 32-byte line
  * "AAS1 <w> <h> <ms> <why>" (spaces to 31, then '\n') and its I420 bytes. Kept: the 2 pictures before a warning read, those while it
  * shows and 2 after; a picture with much red that gives no warning (an unread warning), at most one in 3 s; one every 30 s. Switch
- * screen_probe (AA menu folder): every picture.
+ * screen_probe (AA menu folder): besides those, a half-size picture (2x2 averaged, its own w and h in its line) every 5 s.
+ * 1.1.15: it used to be every picture at full size, 0.9 MB each: the two files held 50 s of a drive and the log fetch brought the
+ * last few seconds (car, 12/31). Now about 10 minutes. And while an iDrive screen is over Android Auto nothing is read or searched.
  *
  * Off: switch scam_off. Log lines "scam: ..." in the AA log (rg_log_line).
  */
@@ -231,8 +233,8 @@ static long file_size(const char *path) {  /* -1 = none */
   close(fd);
   return n;
 }
-static void rec_put(const sc_u8 *y, unsigned ms, const char *why) {
-  const unsigned pic = (unsigned)g_w * (unsigned)g_h * 3u / 2u;
+static void rec_put_size(const sc_u8 *y, int w, int h, unsigned ms, const char *why) {
+  const unsigned pic = (unsigned)w * (unsigned)h * 3u / 2u;
   if (g_rec >= 0 && g_recLen + pic + 32u > AAS_REC_CAP) {
     /* 1.1.14: full: go on in the other file (emptied); this one stays for the log fetch until the other is full in turn */
     close(g_rec);
@@ -261,7 +263,7 @@ static void rec_put(const sc_u8 *y, unsigned ms, const char *why) {
     chmod(g_recPath[g_recIdx], 0666);
   }
   char hd[32];
-  int k = snprintf(hd, sizeof hd, "AAS1 %d %d %u %s", g_w, g_h, ms, why);
+  int k = snprintf(hd, sizeof hd, "AAS1 %d %d %u %s", w, h, ms, why);
   if (k < 0)
     k = 0;
   for (; k < 31; k++)
@@ -270,6 +272,33 @@ static void rec_put(const sc_u8 *y, unsigned ms, const char *why) {
   write(g_rec, hd, 32);
   write(g_rec, y, pic);  /* y, u, v are one block (g_y's or a ring slot's) */
   g_recLen += pic + 32u;
+}
+static void rec_put(const sc_u8 *y, unsigned ms, const char *why) { rec_put_size(y, g_w, g_h, ms, why); }
+
+/* 1.1.15: the picture at half size (each 2x2 block's mean, luma and chroma alike) for the screen_probe recording; w and h even */
+static sc_u8 *g_half;
+static void rec_put_half(const sc_u8 *y, int w, int h, unsigned ms, const char *why) {
+  const int hw = (w >> 1) & ~1, hh = (h >> 1) & ~1, cw = w >> 1, ch = h >> 1;  /* the half picture's own size, even */
+  if (!g_half || hw < 2 || hh < 2)
+    return;
+  sc_u8 *d = g_half;
+  for (int yy = 0; yy < hh; yy++) {                                          /* luma: hw x hh */
+    const sc_u8 *a = y + (yy * 2) * w, *b = a + w;
+    for (int x = 0; x < hw; x++)
+      d[yy * hw + x] = (sc_u8)((a[x * 2] + a[x * 2 + 1] + b[x * 2] + b[x * 2 + 1] + 2) >> 2);
+  }
+  d += hw * hh;
+  /* chroma planes are cw x ch with no gap between rows; the half picture's are hw/2 x hh/2 */
+  const sc_u8 *u = y + w * h, *v = u + cw * ch;
+  for (int p = 0; p < 2; p++) {
+    const sc_u8 *s = p ? v : u;
+    for (int yy = 0; yy < hh / 2; yy++) {
+      const sc_u8 *a = s + (yy * 2) * cw, *b = a + cw;
+      for (int x = 0; x < hw / 2; x++)
+        *d++ = (sc_u8)((a[x * 2] + a[x * 2 + 1] + b[x * 2] + b[x * 2 + 1] + 2) >> 2);
+    }
+  }
+  rec_put_size(g_half, hw, hh, ms, why);
 }
 
 /* ---- the thread ---------------------------------------------------------------------------------------------------------------- */
@@ -327,6 +356,7 @@ static void *aas_thread(void *arg) {
   g_work = (struct sc_work *)malloc(sizeof(struct sc_work));
   for (int i = 0; i < AAS_RING; i++)
     g_ring[i] = (sc_u8 *)malloc(size);
+  g_half = (sc_u8 *)malloc(size / 4u + 64u);  /* 1.1.15; without it only the half-size pictures are left out */
   if (!g_y || !g_work || !g_ring[0] || !g_ring[1]) {
     rg_log_line("scam: no memory: the Android Auto screen is not read");
     return 0;
@@ -335,7 +365,7 @@ static void *aas_thread(void *arg) {
   g_v = g_u + (g_w >> 1) * (g_h >> 1);
   snprintf(l, sizeof l, "scam: Android Auto screen reader started (display %dx%d, stride %d)", g_w, g_h, g_stride);
   rg_log_line(l);
-  unsigned seq = 0, after = 0, lastSample = 0, lastRed = 0, readSum = 0, findSum = 0, pics = 0, lastLog = now_ms();
+  unsigned seq = 0, after = 0, lastSample = 0, lastRed = 0, lastHalf = 0, readSum = 0, findSum = 0, pics = 0, hidden = 0, lastLog = now_ms();
   int lastLimit = -1, lastDist = -1, lastKind = -1, lastAvg = -1, wasActive = 0, haveRoute = 0;
   unsigned lastRoute = 0;
   for (;;) {
@@ -351,6 +381,22 @@ static void *aas_thread(void *arg) {
       continue;
     }
     wasActive = 1;
+    /* 1.1.15: an iDrive screen (menu, call, camera view, notice) is over Android Auto: nothing of the app to read, so the
+       display is not read and not searched (the search was 350 ms of a second on the car) and no warning stands */
+    if (!aa_visible()) {
+      if (!hidden)
+        put_result("scam1 0 0 0\n");
+      hidden++;
+      after = 0;
+      g_ringN = 0;
+      if (now_ms() - lastLog >= 60000u) {
+        snprintf(l, sizeof l, "scam: %u pictures, read %u ms, find %u ms in all; recording %u KB; iDrive on screen %u s", pics, readSum, findSum,
+                 g_recLen >> 10, hidden);
+        rg_log_line(l);
+        lastLog = now_ms();
+      }
+      continue;
+    }
     unsigned t0 = now_ms();
     void *ptr = 0;
     if (S.read_display(g_disp, g_buf, 0, 0, 0) != 0 || S.buf_pv(g_buf, S_PROP_POINTER, &ptr) != 0 || !ptr) {
@@ -370,7 +416,7 @@ static void *aas_thread(void *arg) {
        automatic recording pauses so nav frames are not crowded out. Camera warnings (nw) + their before/after record always. */
     int routeFresh = haveRoute && (unsigned)(t2 - lastRoute) < 90000u;
     int gearR = (rgw_gear() == 2);  /* reverse: the iDrive PDC / reversing-camera top-view owns the screen, not Android Auto */
-    int aaShown = aa_visible();      /* 1.1.14: an iDrive screen (menu, call, camera, notice) over Android Auto is not recorded */
+    const int aaShown = 1;           /* 1.1.15: checked before the read (above) */
     char b[512];  /* 4 warnings of 8 numbers at most: ~300 characters */
     int k = snprintf(b, sizeof b, "scam1 %u %u %d", seq, t2, nw);
     for (int i = 0; i < nw && k > 0 && k < (int)sizeof b - 100; i++)
@@ -412,15 +458,17 @@ static void *aas_thread(void *arg) {
         /* skip the automatic recording: reverse (PDC / reversing-camera view), or no route for ~90 s (arrival, parking, idle, media).
            1.1.14: or an iDrive screen over Android Auto. Camera warnings (nw) and their before/after still record above; the
            pre-warning ring below still fills. */
-      } else if (probe)
-        rec_put(g_y, t2, "probe");
-      else if (red >= 150 && t2 - lastRed >= 3000u) {
+      } else if (red >= 150 && t2 - lastRed >= 3000u) {
         lastRed = t2;
         snprintf(l, sizeof l, "red%d", red);
         rec_put(g_y, t2, l);
       } else if (t2 - lastSample >= 30000u) {
         lastSample = t2;
         rec_put(g_y, t2, "sample");
+      } else if (probe && t2 - lastHalf >= 5000u) {
+        /* 1.1.15: not every picture at full size (26 to a file) but a half-size one every 5 s between the full ones above */
+        lastHalf = t2;
+        rec_put_half(g_y, g_w, g_h, t2, "probe");
       }
       memcpy(g_ring[g_ringH], g_y, size);
       g_ringMs[g_ringH] = t2;
@@ -429,7 +477,8 @@ static void *aas_thread(void *arg) {
         g_ringN++;
     }
     if (t2 - lastLog >= 60000u) {
-      snprintf(l, sizeof l, "scam: %u pictures, read %u ms, find %u ms in all; recording %u KB", pics, readSum, findSum, g_recLen >> 10);
+      snprintf(l, sizeof l, "scam: %u pictures, read %u ms, find %u ms in all; recording %u KB; iDrive on screen %u s", pics, readSum, findSum,
+               g_recLen >> 10, hidden);
       rg_log_line(l);
       lastLog = t2;
     }
